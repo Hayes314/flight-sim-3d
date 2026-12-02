@@ -2,7 +2,6 @@ import { sim } from './state.js';
 import { userCfg } from './config.js';
 import { el } from './dom.js';
 import { getActiveCamera } from './renderer.js';
-import { getCalibratedTilt } from './attitude.js';
 import { getCurrentStallSpeed } from './utils.js';
 
 export function addLog(msg, level = 'normal') {
@@ -224,11 +223,10 @@ export function updateTelemetryUI() {
   el.valNearestObj.className = sim.nearestObjDist < 65 ? 'val red' : 'val cyan';
 
   if (el.valAlignRoll) {
-    const real = getCalibratedTilt();
     const screenRoll = getActiveCamera().roll * (180 / Math.PI);
     const fmt = (value) => `${value >= 0 ? '+' : ''}${value.toFixed(1)}°`;
     el.valAlignRoll.textContent = sim.sensorActive && sim.autoCalibrated
-      ? `${fmt(real.roll)} / ${fmt(sim.roll)} / ${fmt(screenRoll)}`
+      ? `${fmt(sim.roll)} / ${fmt(sim.roll)} / ${fmt(screenRoll)}`
       : `-- / ${fmt(sim.roll)} / ${fmt(screenRoll)}`;
     el.valAlignRoll.className = sim.sensorActive && sim.autoCalibrated
       ? 'val'

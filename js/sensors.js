@@ -2,6 +2,7 @@ import { sim } from './state.js';
 import { userCfg } from './config.js';
 import { el } from './dom.js';
 import { addLog } from './ui.js';
+import { resetTiltFilter } from './attitude.js';
 
 export function startCalibrationSampling(isAuto = false) {
   sim.calibrationSamples = [];
@@ -9,6 +10,7 @@ export function startCalibrationSampling(isAuto = false) {
   if (sim.sensorActive) {
     el.valZeroPoint.textContent = '採樣校準中...';
   }
+  resetTiltFilter();
   if (!isAuto && sim.sensorActive) {
     sim.zeroPitch = sim.rawPitch;
     sim.zeroRoll = sim.rawRoll;

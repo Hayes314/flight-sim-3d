@@ -182,7 +182,7 @@ export function updatePhysics(now) {
 
   // 1:1 direct sensor mode is the single source of truth:
   // calibrated physical tilt -> sim.pitch / sim.roll -> flight + camera + HUD.
-  const directTilt = applyDirectTilt();
+  const directTilt = applyDirectTilt(dt);
   let targetPitch = sim.pitch;
   let targetRoll = sim.roll;
   let manualPitch = 0;

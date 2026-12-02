@@ -5,6 +5,7 @@ import { generate3DWorld } from './world.js';
 import { enableFlightSensors, startCalibrationSampling, autoAttachSensors } from './sensors.js';
 import { updatePhysics, resetToTakeoff, resetToApproach } from './physics.js';
 import { resizeCanvas, render3DScene } from './renderer.js';
+import { resetTiltFilter } from './attitude.js';
 import { updateWeather } from './weather.js';
 import { updateEvents } from './events.js';
 import { updateCombat, fireMissile } from './combat.js';
@@ -25,6 +26,7 @@ function bindConfigListeners() {
   });
   el.cfgDirectTilt.addEventListener('change', () => {
     userCfg.directTilt = el.cfgDirectTilt.checked;
+    resetTiltFilter();
     syncTiltModeUI();
     addLog(
       userCfg.directTilt

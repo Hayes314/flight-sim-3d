@@ -104,8 +104,11 @@ export function updateWeather(dt, now) {
     Math.sin(t * 7.1 + 1.1) * 0.15;
 
   w.verticalGust = verticalWave * (1.2 + turb * 5.5) + (eventActive ? Math.sin(t * 3.1) * w.eventTurb * 3 : 0);
-  w.shakeX = (Math.sin(t * 13.1) * 0.7 + Math.sin(t * 21.7) * 0.3) * (turb * 8);
-  w.shakeY = (Math.sin(t * 17.3 + 1.2) * 0.65 + Math.sin(t * 27.9) * 0.35) * (turb * 6);
+  // Camera shake only becomes noticeable in genuinely rough air; calm
+  // conditions and ground operations should not look like a vibration bug.
+  const shakeStrength = Math.max(0, turb - 0.18) * 7.0 * (sim.onGround ? 0.15 : 1);
+  w.shakeX = (Math.sin(t * 13.1) * 0.7 + Math.sin(t * 21.7) * 0.3) * shakeStrength;
+  w.shakeY = (Math.sin(t * 17.3 + 1.2) * 0.65 + Math.sin(t * 27.9) * 0.35) * shakeStrength * 0.75;
   w.rain = clamp((w.baseRain || 0) + w.eventRain + (w.storm ? 0.15 : 0), 0, 1);
   w.storm = (w.storm || eventActive) && (w.eventRain > 0.2 || w.baseRain > 0.4);
   w.shearWarning = now < w.shearUntil || (altFt < 700 && windKt > 24);
