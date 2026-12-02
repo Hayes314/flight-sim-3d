@@ -3,13 +3,13 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
-  <meta name="description" content="全 3D 透視體感飛行模擬駕駛：三段視角、跑道起飛、進場降落、感測器體感操縱與完整 HUD。" />
-  <title>全 3D 透視體感飛行模擬駕駛 - 修正畫面左右方向</title>
+  <meta name="description" content="全 3D 透視體感飛行模擬器：即時氣流與亂流、完整飛行物理、突發事件、點對點導航、戰爭模式與海上軍艦降落。" />
+  <title>全 3D 透視體感飛行模擬器 · 氣流 / 任務 / 戰爭 / 艦載</title>
   <link rel="stylesheet" href="./css/style.css" />
 </head>
 <body>
   <header>
-    <h1>✈️ 全 3D 透視體感飛行模擬駕駛 (已修正畫面左右視角方向)</h1>
+    <h1>✈️ 全 3D 透視體感飛行模擬器 · 任務 / 戰鬥 / 艦載</h1>
     <div class="status-badge">
       <span class="status-dot" id="sensorDot"></span>
       <span id="sensorStatusText">啟動感測器後將自動採樣 8 幀校準水平零點</span>
@@ -30,11 +30,17 @@
       <div class="cockpit-stage">
         <div class="hud-screen-wrap" id="hudWrap">
           <canvas id="simCanvas"></canvas>
+          <div class="event-banner" id="eventBanner" hidden>
+            <span id="eventBannerIcon">⚠️</span>
+            <span id="eventBannerText"></span>
+          </div>
+          <div class="damage-flash" id="damageFlash" aria-hidden="true"></div>
 
           <div class="crash-overlay" id="crashOverlay">
             <h2>💥 AIRCRAFT CRASHED — GAME OVER</h2>
             <p id="crashReasonText">飛機撞擊地面建築物，結構嚴重受損。</p>
             <div class="crash-actions">
+              <button class="primary" id="btnOverlayRetry" type="button">🔁 重試目前任務</button>
               <button class="primary" id="btnOverlayTakeoff" type="button">🛫 跑道起飛重來</button>
               <button class="cyan-btn" id="btnOverlayApproach" type="button">🛬 進場降落重來</button>
             </div>
@@ -49,6 +55,18 @@
           </div>
           <div class="throttle-val" id="throttleValText">0%</div>
         </div>
+      </div>
+
+      <div class="mission-row">
+        <span class="mission-row-label">任務模式</span>
+        <button class="cyan-btn" id="btnPointMission" type="button">🧭 點對點飛行</button>
+        <button class="warn" id="btnWarMission" type="button">⚔️ 戰爭模式</button>
+        <button class="primary" id="btnCarrierMission" type="button">🚢 海上軍艦降落</button>
+      </div>
+      <div class="combat-row" id="combatRow" hidden>
+        <button id="btnFireGun" type="button">🔫 機砲 (按住 G)</button>
+        <button class="warn" id="btnFireMissile" type="button">🚀 飛彈 (F)</button>
+        <span id="weaponStatus">飛彈 6 · 機砲待命</span>
       </div>
 
       <div class="controls-row">
@@ -127,6 +145,44 @@
     </section>
 
     <aside class="telemetry-col" aria-label="飛行遙測與紀錄">
+      <section class="card mission-card" aria-label="任務與環境">
+        <div class="card-title">
+          <span>🛰️ 任務與環境</span>
+          <span id="missionModeBadge" class="phase-badge">跑道起飛</span>
+        </div>
+        <div class="mission-grid">
+          <div class="mission-cell">
+            <span class="lbl">任務目標</span>
+            <strong id="missionObjective">跑道起飛</strong>
+          </div>
+          <div class="mission-cell">
+            <span class="lbl">導航 / 距離</span>
+            <strong id="missionNav">--</strong>
+          </div>
+          <div class="mission-cell">
+            <span class="lbl">風向 / 風速</span>
+            <strong id="missionWind">--</strong>
+          </div>
+          <div class="mission-cell">
+            <span class="lbl">亂流 / 天氣</span>
+            <strong id="missionTurb">--</strong>
+          </div>
+        </div>
+        <div class="mission-progress"><i id="missionProgressBar"></i></div>
+        <div class="combat-panel" id="combatPanel" hidden>
+          <div class="combat-line"><span>機體結構 HP</span><strong id="combatHealth">100%</strong></div>
+          <div class="combat-line"><span>剩餘敵機</span><strong id="combatEnemies">0</strong></div>
+          <div class="combat-line"><span>可用飛彈</span><strong id="combatMissiles">6</strong></div>
+          <div class="combat-line"><span>擊落分數</span><strong id="combatScore">0</strong></div>
+          <div class="health-bar"><i id="combatHealthBar"></i></div>
+          <p class="combat-tip" id="combatTip">F 發射飛彈 · 按住 G 機砲 · 鎖定前方敵機</p>
+        </div>
+        <label class="toggle-item mission-event-toggle">
+          <span>隨機突發事件</span>
+          <input type="checkbox" id="cfgRandomEvents" checked />
+        </label>
+      </section>
+
       <section class="card">
         <div class="card-title">
           <span>3D Flight &amp; Left/Right View Telemetry</span>
@@ -162,7 +218,7 @@
             <div class="val amber" id="valVsi">0 fpm</div>
           </div>
           <div class="inst-box">
-            <div class="lbl">最近建築障礙物距離</div>
+            <div class="lbl">最近障礙物距離</div>
             <div class="val cyan" id="valNearestObj">-- m</div>
           </div>
           <div class="inst-box inst-box-wide">

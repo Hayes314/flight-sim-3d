@@ -6,6 +6,6 @@
   "description": "全 3D 透視體感飛行模擬駕駛 — multi-file static flight simulator",
   "scripts": {
     "start": "python3 -m http.server 8080",
-    "test": "node tests/alignment.test.mjs"
+    "test": "node tests/alignment.test.mjs && node tests/systems.test.mjs"
   }
 }

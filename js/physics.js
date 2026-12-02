@@ -2,10 +2,13 @@ import { sim } from './state.js';
 import { userCfg } from './config.js';
 import { worldObjects } from './world.js';
 import { el } from './dom.js';
-import { addLog, updateThrottleUI, showCrashOverlay, hideCrashOverlay } from './ui.js';
+import { addLog, updateThrottleUI, showCrashOverlay, hideCrashOverlay, showEventBanner } from './ui.js';
 import { startCalibrationSampling } from './sensors.js';
 import { applyDirectTilt } from './attitude.js';
 import { wrapAngle, clamp, getCurrentStallSpeed } from './utils.js';
+import { configureWeather } from './weather.js';
+import { getCarrierDeckContact } from './carrier.js';
+import { resetRandomEvents } from './events.js';
 
 export function triggerCrash(reason) {
   if (sim.crashed) return;
@@ -37,6 +40,18 @@ export function triggerCrash(reason) {
 export function resetToTakeoff() {
   sim.crashed = false;
   sim.crashReason = '';
+  sim.mode = 'takeoff';
+  sim.environment = 'land';
+  sim.combat.active = false;
+  sim.carrier.active = false;
+  sim.mission.type = 'takeoff';
+  sim.mission.name = '跑道起飛';
+  sim.mission.complete = false;
+  sim.mission.route = [];
+  sim.mission.navIndex = 0;
+  sim.engineHealth = 1;
+  configureWeather('calm');
+  resetRandomEvents();
   hideCrashOverlay();
 
   sim.posX = 0;
@@ -77,6 +92,18 @@ export function resetToTakeoff() {
 export function resetToApproach() {
   sim.crashed = false;
   sim.crashReason = '';
+  sim.mode = 'approach';
+  sim.environment = 'land';
+  sim.combat.active = false;
+  sim.carrier.active = false;
+  sim.mission.type = 'approach';
+  sim.mission.name = '進場降落';
+  sim.mission.complete = false;
+  sim.mission.route = [];
+  sim.mission.navIndex = 0;
+  sim.engineHealth = 1;
+  configureWeather('approach');
+  resetRandomEvents();
   hideCrashOverlay();
 
   sim.posX = 0;
@@ -252,7 +279,8 @@ export function updatePhysics(now) {
   const pitchRad = sim.pitch * (Math.PI / 180);
   const gravityEffect = sim.onGround ? 0 : Math.sin(pitchRad) * 88;
 
-  const maxSpeed = Math.max(45, 380 - gearDrag - flapDrag);
+  const engineFactor = 0.42 + 0.58 * clamp(sim.engineHealth ?? 1, 0, 1);
+  const maxSpeed = Math.max(45, (380 - gearDrag - flapDrag) * engineFactor);
   const targetSpeed = Math.max(0, sim.throttle * maxSpeed - gravityEffect - (sim.onGround ? 12 : 0));
   const accelRate = sim.onGround ? 0.34 : 0.44;
   sim.airspeed += (targetSpeed - sim.airspeed) * accelRate * dt;
@@ -296,13 +324,51 @@ export function updatePhysics(now) {
       sim.posY = 0.6;
       addLog(`🛫 離地起飛成功！(Liftoff at ${Math.round(sim.airspeed)} kt)`, 'good');
     } else {
-      sim.posY = 0;
+      sim.posY = sim.mode === 'carrier' ? sim.carrier.deckY : 0;
       sim.verticalSpeed = 0;
       sim.gLoad += (1.0 - sim.gLoad) * 8.0 * dt;
     }
   }
 
-  if (!sim.onGround && sim.posY <= 0) {
+  if (!sim.onGround && sim.environment === 'sea') {
+    const contact = getCarrierDeckContact(sim.posX, sim.posZ);
+    const sinkRateFpm = Math.abs(sim.verticalSpeed * 196.85);
+
+    if (contact.overDeck && sim.posY <= contact.deckY + 1.0) {
+      if (!sim.gearDown) {
+        triggerCrash(`未放下起落架撞擊航艦甲板 (下降率 ${Math.round(sinkRateFpm)} fpm)！`);
+        return;
+      }
+      if (Math.abs(sim.roll) > 20) {
+        triggerCrash(`艦上降落翼尖擦地 (Roll ${sim.roll.toFixed(1)}°)！`);
+        return;
+      }
+      if (sinkRateFpm > 1050) {
+        triggerCrash(`重著艦結構崩潰 (${Math.round(sinkRateFpm)} fpm)！`);
+        return;
+      }
+      if (Math.abs(contact.localX) > 22) {
+        triggerCrash('偏離甲板中心線，撞上航艦結構！');
+        return;
+      }
+
+      sim.posY = contact.deckY;
+      sim.verticalSpeed = 0;
+      sim.onGround = true;
+      sim.gearCompression = 0.75;
+      sim.tireSmokeTimer = 0.8;
+      sim.airspeed = Math.min(sim.airspeed, 80);
+      sim.carrier.landed = true;
+      addLog(`🛩️ 成功著艦！下降率 ${Math.round(sinkRateFpm)} fpm，阻攔索捕捉`, 'good');
+      showEventBanner('成功著艦 · 阻攔索已捕捉', 'good', 6500);
+      addLog('🚢 減速並滑行至甲板停機區', 'good');
+    } else if (sim.posY <= 0.3) {
+      triggerCrash('墜入海中！航艦甲板未對準。');
+      return;
+    }
+  }
+
+  if (!sim.onGround && sim.environment !== 'sea' && sim.posY <= 0) {
     const sinkRateFpm = Math.abs(sim.verticalSpeed * 196.85);
     const onRunwaySurface = Math.abs(sim.posX) <= 28 && sim.posZ >= -50 && sim.posZ <= 2550;
 
@@ -348,10 +414,24 @@ export function updatePhysics(now) {
 
   const currentSpeedMps = sim.airspeed * 0.5144;
   const hdgRad = sim.heading * (Math.PI / 180);
-  sim.posX += Math.sin(hdgRad) * currentSpeedMps * dt;
-  sim.posZ += Math.cos(hdgRad) * currentSpeedMps * dt;
+  const wind = sim.weather;
+  sim.posX += (Math.sin(hdgRad) * currentSpeedMps + (wind?.windX || 0)) * dt;
+  sim.posZ += (Math.cos(hdgRad) * currentSpeedMps + (wind?.windZ || 0)) * dt;
 
-  check3DBuildingCollisions();
+  if (!sim.onGround && wind) {
+    sim.posY += (wind.verticalGust || 0) * dt;
+    sim.verticalSpeed += (wind.verticalGust || 0) * 0.06 * dt;
+  }
+
+  if (sim.environment === 'sea') {
+    if (sim.onGround && sim.mode === 'carrier') {
+      sim.posZ += sim.carrier.speed * dt;
+      sim.posY = sim.carrier.deckY;
+    }
+    sim.nearestObjDist = Math.abs(sim.carrier.z - sim.posZ);
+  } else {
+    check3DBuildingCollisions();
+  }
 }
 
 function processAxisInput(rawVal, zeroVal, deadzone, sensitivity, invert, curveMode) {

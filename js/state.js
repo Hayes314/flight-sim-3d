@@ -1,6 +1,9 @@
 // Shared mutable runtime state for the flight simulator.
 // Kept deliberately close to the original single-file global object.
 export const sim = {
+  mode: 'takeoff',
+  environment: 'land',
+
   cameraMode: 'fpv',
   sensorActive: false,
   hasGravityMotion: false,
@@ -25,6 +28,86 @@ export const sim = {
   verticalSpeed: 0,
   aoa: 0,
   gLoad: 1.0,
+  engineHealth: 1,
+  controlHealth: 1,
+
+  // Filled by the weather system every frame.
+  weather: {
+    preset: 'calm',
+    fromDeg: 270,
+    baseKt: 0,
+    windKt: 0,
+    gustKt: 0,
+    gustDelta: 0,
+    turbulence: 0,
+    turbulenceLevel: 0,
+    windX: 0,
+    windZ: 0,
+    verticalGust: 0,
+    shakeX: 0,
+    shakeY: 0,
+    rain: 0,
+    storm: false,
+    shearWarning: false
+  },
+
+  // Active mission / navigation data.
+  mission: {
+    type: 'takeoff',
+    name: '跑道起飛',
+    complete: false,
+    route: [],
+    navIndex: 0,
+    navDistance: 0,
+    navBearing: 0,
+    startTime: 0,
+    progress: 0
+  },
+
+  // Combat / target data for war mode.
+  combat: {
+    active: false,
+    health: 100,
+    maxHealth: 100,
+    score: 0,
+    enemies: [],
+    missiles: [],
+    tracers: [],
+    effects: [],
+    target: null,
+    targetLocked: false,
+    missileCount: 6,
+    gunHeat: 0,
+    gunHeld: false,
+    victory: false,
+    damageFlash: 0,
+    nextEnemyId: 1,
+    lastShotAt: 0
+  },
+
+  // Carrier data for the sea landing mode.
+  carrier: {
+    active: false,
+    x: 0,
+    y: 0,
+    z: 2600,
+    heading: 0,
+    speed: 4.5,
+    deckY: 18,
+    length: 320,
+    width: 64,
+    landed: false
+  },
+
+  // Random emergency event scheduler.
+  events: {
+    enabled: true,
+    nextAt: 0,
+    active: null,
+    bannerUntil: 0,
+    engineUntil: 0,
+    stormUntil: 0
+  },
 
   gearDown: true,
   flapsLevel: 1,

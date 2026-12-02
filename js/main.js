@@ -5,6 +5,11 @@ import { generate3DWorld } from './world.js';
 import { enableFlightSensors, startCalibrationSampling, autoAttachSensors } from './sensors.js';
 import { updatePhysics, resetToTakeoff, resetToApproach } from './physics.js';
 import { resizeCanvas, render3DScene } from './renderer.js';
+import { updateWeather } from './weather.js';
+import { updateEvents } from './events.js';
+import { updateCombat, fireMissile } from './combat.js';
+import { updateMission, startPointMission, startWarMission, startCarrierMission, retryCurrentMission } from './missions.js';
+import { updateCarrier } from './carrier.js';
 import {
   addLog,
   syncConfigToUI,
@@ -31,6 +36,12 @@ function bindConfigListeners() {
   el.cfgCurveMode.addEventListener('change', () => { userCfg.curveMode = el.cfgCurveMode.value; });
   el.cfgInvertPitch.addEventListener('change', () => { userCfg.invertPitch = el.cfgInvertPitch.checked; });
   el.cfgInvertRoll.addEventListener('change', () => { userCfg.invertRoll = el.cfgInvertRoll.checked; });
+  el.cfgRandomEvents.addEventListener('change', () => {
+    userCfg.randomEvents = el.cfgRandomEvents.checked;
+    sim.events.enabled = userCfg.randomEvents;
+    sim.events.nextAt = performance.now() + 12000;
+    addLog(userCfg.randomEvents ? '已啟用隨機突發事件' : '已停用隨機突發事件');
+  });
 
   el.cfgPitchSens.addEventListener('input', () => {
     userCfg.pitchSens = parseFloat(el.cfgPitchSens.value);
@@ -115,10 +126,15 @@ function bindKeyboard() {
   window.addEventListener('keydown', (e) => {
     sim.keys[e.code] = true;
     if (e.code === 'Space') sim.braking = true;
+    if (sim.mode === 'war') {
+      if (e.code === 'KeyF' && !e.repeat) fireMissile();
+      if (e.code === 'KeyG') sim.combat.gunHeld = true;
+    }
   });
   window.addEventListener('keyup', (e) => {
     sim.keys[e.code] = false;
     if (e.code === 'Space') sim.braking = false;
+    if (e.code === 'KeyG') sim.combat.gunHeld = false;
   });
 }
 
@@ -130,6 +146,20 @@ function bindButtons() {
   el.btnApproachReset.addEventListener('click', resetToApproach);
   el.btnOverlayTakeoff.addEventListener('click', resetToTakeoff);
   el.btnOverlayApproach.addEventListener('click', resetToApproach);
+  el.btnOverlayRetry.addEventListener('click', retryCurrentMission);
+  el.btnPointMission.addEventListener('click', startPointMission);
+  el.btnWarMission.addEventListener('click', startWarMission);
+  el.btnCarrierMission.addEventListener('click', startCarrierMission);
+
+  el.btnFireMissile.addEventListener('click', fireMissile);
+  el.btnFireGun.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    sim.combat.gunHeld = true;
+  });
+  const stopGun = () => { sim.combat.gunHeld = false; };
+  el.btnFireGun.addEventListener('pointerup', stopGun);
+  el.btnFireGun.addEventListener('pointercancel', stopGun);
+  el.btnFireGun.addEventListener('pointerleave', stopGun);
 
   el.btnGear.addEventListener('click', () => {
     if (sim.onGround) {
@@ -175,8 +205,18 @@ function bindWindowEvents() {
   });
 }
 
+let lastFrameTime = performance.now();
+
 function mainLoop(now) {
+  const dt = Math.min(0.05, (now - lastFrameTime) / 1000);
+  lastFrameTime = now;
+
+  updateWeather(dt, now);
+  updateEvents(dt, now);
+  updateCombat(dt, now);
+  updateCarrier(dt);
   updatePhysics(now);
+  updateMission(dt, now);
   render3DScene();
   updateTelemetryUI();
   requestAnimationFrame(mainLoop);

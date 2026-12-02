@@ -537,3 +537,208 @@ select:disabled {
   font-size: 0.84rem;
   letter-spacing: 0.02em;
 }
+
+/* ===== New mission / weather / combat systems ===== */
+
+.mission-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 7px;
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px solid var(--panel-border);
+}
+
+.mission-row-label {
+  margin-right: 2px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--hud-amber);
+  letter-spacing: 0.06em;
+}
+
+.combat-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 8px 10px;
+  border: 1px solid rgba(255, 59, 92, 0.28);
+  border-radius: 8px;
+  background: rgba(255, 59, 92, 0.055);
+}
+
+.combat-row span {
+  font-size: 0.72rem;
+  color: #ffb7c2;
+}
+
+.mission-card {
+  border-color: rgba(0, 229, 255, 0.2);
+}
+
+.mission-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 7px;
+}
+
+.mission-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  padding: 8px 9px;
+  border: 1px solid #1b2d42;
+  border-radius: 7px;
+  background: var(--sub-bg);
+  min-width: 0;
+}
+
+.mission-cell .lbl {
+  font-size: 0.67rem;
+  color: var(--text-muted);
+  letter-spacing: 0.04em;
+}
+
+.mission-cell strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 0.8rem;
+  color: var(--hud-green);
+  font-variant-numeric: tabular-nums;
+}
+
+.mission-progress {
+  height: 3px;
+  margin-top: 9px;
+  border-radius: 999px;
+  background: #152535;
+  overflow: hidden;
+}
+
+.mission-progress i {
+  display: block;
+  width: 0%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--hud-cyan), var(--hud-green));
+  transition: width 0.25s ease;
+}
+
+.combat-panel {
+  margin-top: 9px;
+  padding: 9px;
+  border: 1px solid rgba(255, 59, 92, 0.2);
+  border-radius: 8px;
+  background: rgba(255, 59, 92, 0.04);
+}
+
+.combat-line {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 4px;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.combat-line strong {
+  color: #ffb7c2;
+  font-variant-numeric: tabular-nums;
+}
+
+.health-bar {
+  height: 5px;
+  margin: 7px 0;
+  border-radius: 999px;
+  background: #30131a;
+  overflow: hidden;
+}
+
+.health-bar i {
+  display: block;
+  width: 100%;
+  height: 100%;
+  background: linear-gradient(90deg, var(--hud-red), var(--hud-amber));
+  transition: width 0.2s ease;
+}
+
+.combat-tip {
+  margin: 0;
+  font-size: 0.66rem;
+  color: #c68893;
+  line-height: 1.4;
+}
+
+.mission-event-toggle {
+  margin-top: 9px;
+  padding-top: 7px;
+  border-top: 1px solid #17273a;
+  font-size: 0.7rem;
+  color: var(--text-muted);
+}
+
+.event-banner {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  z-index: 6;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: calc(100% - 24px);
+  padding: 8px 13px;
+  border: 1px solid rgba(255, 170, 0, 0.5);
+  border-radius: 8px;
+  background: rgba(18, 12, 4, 0.92);
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.55), 0 0 22px rgba(255, 170, 0, 0.12);
+  color: #ffd79a;
+  font-size: 0.76rem;
+  line-height: 1.35;
+  transform: translateX(-50%);
+  pointer-events: none;
+  animation: event-in 0.28s ease both;
+}
+
+.event-banner.crit {
+  border-color: rgba(255, 59, 92, 0.65);
+  background: rgba(20, 5, 9, 0.94);
+  color: #ffc1ca;
+}
+
+.event-banner.good {
+  border-color: rgba(0, 255, 136, 0.55);
+  background: rgba(4, 18, 11, 0.94);
+  color: #b8ffda;
+}
+
+@keyframes event-in {
+  from { opacity: 0; transform: translate(-50%, -6px); }
+  to { opacity: 1; transform: translate(-50%, 0); }
+}
+
+.damage-flash {
+  position: absolute;
+  inset: 0;
+  z-index: 4;
+  pointer-events: none;
+  opacity: 0;
+  background:
+    radial-gradient(circle at 50% 50%, transparent 32%, rgba(255, 20, 50, 0.42) 100%);
+  transition: opacity 0.18s ease;
+}
+
+.damage-flash.active {
+  opacity: 1;
+}
+
+@media (max-width: 600px) {
+  .mission-grid { grid-template-columns: 1fr; }
+  .mission-cell strong { white-space: normal; }
+  .event-banner { top: 8px; font-size: 0.68rem; padding: 7px 10px; }
+}
+
+/* HTML hidden must always win over layout display rules. */
+[hidden] { display: none !important; }

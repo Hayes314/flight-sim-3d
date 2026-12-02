@@ -18,6 +18,21 @@ export function addLog(msg, level = 'normal') {
   }
 }
 
+
+let eventBannerTimer = 0;
+
+export function showEventBanner(text, level = 'warn', duration = 5200) {
+  if (!el.eventBanner) return;
+  el.eventBannerText.textContent = text;
+  el.eventBannerIcon.textContent = level === 'crit' ? '💥' : level === 'good' ? '✅' : '⚠️';
+  el.eventBanner.className = `event-banner ${level}`;
+  el.eventBanner.hidden = false;
+  window.clearTimeout(eventBannerTimer);
+  eventBannerTimer = window.setTimeout(() => {
+    el.eventBanner.hidden = true;
+  }, duration);
+}
+
 export function updateThrottleUI() {
   const pct = Math.round(sim.throttle * 100);
   el.throttleFill.style.height = `${pct}%`;
@@ -34,6 +49,7 @@ export function updateThrottleFromClientY(clientY) {
 export function syncConfigToUI() {
   el.cfgGripMode.value = userCfg.gripMode;
   el.cfgDirectTilt.checked = userCfg.directTilt;
+  el.cfgRandomEvents.checked = userCfg.randomEvents;
   el.cfgCurveMode.value = userCfg.curveMode;
   el.cfgInvertPitch.checked = userCfg.invertPitch;
   el.cfgInvertRoll.checked = userCfg.invertRoll;
@@ -47,6 +63,7 @@ export function syncConfigToUI() {
   el.lblDeadzone.textContent = `${userCfg.deadzone.toFixed(1)}°`;
   el.lblSmooth.textContent = userCfg.smooth.toFixed(2);
   syncTiltModeUI();
+  sim.events.enabled = userCfg.randomEvents;
 }
 
 export function syncTiltModeUI() {
@@ -81,6 +98,108 @@ export function showCrashOverlay(reason) {
 
 export function hideCrashOverlay() {
   el.crashOverlay.classList.remove('visible');
+}
+
+
+
+const MODE_LABELS = {
+  takeoff: '跑道起飛',
+  approach: '進場降落',
+  point: '點對點導航',
+  war: '戰爭模式',
+  carrier: '海上軍艦降落'
+};
+
+function turbulenceLabel(level) {
+  if (level < 0.12) return '平靜';
+  if (level < 0.25) return '輕微';
+  if (level < 0.45) return '中度';
+  if (level < 0.7) return '強烈';
+  return '極強';
+}
+
+function formatMissionNav() {
+  const m = sim.mission;
+  if (sim.mode === 'point') {
+    if (!m.route.length || m.complete) return '任務完成';
+    return `${String(Math.round(m.navBearing)).padStart(3, '0')}° / ${(m.navDistance / 1852).toFixed(1)} NM`;
+  }
+  if (sim.mode === 'war') {
+    const t = sim.combat.target;
+    if (!t) return '搜尋目標中';
+    const d = Math.hypot(t.x - sim.posX, t.z - sim.posZ);
+    return `${sim.combat.targetLocked ? 'LOCK' : 'TRACK'} / ${Math.round(d)} m`;
+  }
+  if (sim.mode === 'carrier') {
+    const dz = sim.carrier.z - sim.posZ;
+    const dx = sim.carrier.x - sim.posX;
+    return `${String(Math.round((Math.atan2(dx, dz) * 180 / Math.PI + 360) % 360)).padStart(3, '0')}° / ${Math.round(Math.hypot(dx, dz))} m`;
+  }
+  return '跑道 09R';
+}
+
+export function updateMissionUI() {
+  const m = sim.mission;
+  const w = sim.weather;
+  const label = MODE_LABELS[sim.mode] || '自由飛行';
+  el.missionModeBadge.textContent = label;
+  el.missionModeBadge.style.color = sim.mode === 'war' ? 'var(--hud-red)' : sim.mode === 'carrier' ? 'var(--hud-cyan)' : 'var(--hud-green)';
+
+  let objective = '跑道起飛';
+  let progress = 0;
+  if (sim.mode === 'takeoff') {
+    objective = sim.airspeed >= 95 && sim.onGround ? '抬輪起飛 (Vr)' : '加速至 95 kt 後抬輪';
+    progress = Math.min(1, sim.airspeed / 95);
+  } else if (sim.mode === 'approach') {
+    objective = sim.onGround ? '已落地 · 減速滑行' : '對準跑道 09R 降落';
+    progress = sim.onGround ? 1 : Math.max(0, 1 - sim.posY / 600);
+  } else if (sim.mode === 'point') {
+    const wp = m.route[m.navIndex];
+    objective = m.complete ? '任務完成：所有航點通過' : wp ? `通過 ${wp.name} (${m.navIndex + 1}/${m.route.length})` : '導航完成';
+    progress = m.complete ? 1 : m.progress;
+  } else if (sim.mode === 'war') {
+    const total = sim.combat.enemies.length;
+    const killed = sim.combat.enemies.filter((e) => !e.alive).length;
+    objective = sim.combat.victory ? '空域淨空 · 任務完成' : `擊落敵機 ${killed}/${total} · 保持機動`;
+    progress = total ? killed / total : 0;
+  } else if (sim.mode === 'carrier') {
+    objective = sim.carrier.landed ? '成功著艦 · 任務完成' : '對準航艦甲板降落';
+    progress = sim.carrier.landed ? 1 : Math.max(0, 1 - sim.posY / 220);
+  }
+
+  el.missionObjective.textContent = objective;
+  el.missionNav.textContent = formatMissionNav();
+  el.missionWind.textContent = `${String(Math.round(w.fromDeg)).padStart(3, '0')}° / ${Math.round(w.windKt)} kt`;
+  el.missionTurb.textContent = `${turbulenceLabel(w.turbulenceLevel)}${w.storm ? ' · 暴風雨' : ''}${w.rain > 0.2 ? ` · 雨 ${Math.round(w.rain * 100)}%` : ''}`;
+  el.missionProgressBar.style.width = `${Math.round(progress * 100)}%`;
+
+  el.combatRow.hidden = sim.mode !== 'war';
+  el.combatPanel.hidden = sim.mode !== 'war';
+  if (sim.mode === 'war') {
+    const c = sim.combat;
+    const alive = c.enemies.filter((e) => e.alive).length;
+    el.combatHealth.textContent = `${Math.round(c.health)}%`;
+    el.combatHealthBar.style.width = `${Math.max(0, c.health)}%`;
+    el.combatEnemies.textContent = `${alive}`;
+    el.combatMissiles.textContent = `${c.missileCount}`;
+    el.combatScore.textContent = `${c.score}`;
+    el.weaponStatus.textContent = c.target
+      ? `${c.targetLocked ? 'LOCK' : 'TRACK'} · 飛彈 ${c.missileCount} · 機砲 ${Math.round(c.gunHeat * 100)}%`
+      : `搜尋目標 · 飛彈 ${c.missileCount}`;
+    el.btnFireMissile.disabled = !c.target || c.missileCount <= 0 || sim.crashed;
+  } else {
+    el.btnFireMissile.disabled = true;
+  }
+
+  if (el.damageFlash) {
+    el.damageFlash.classList.toggle('active', sim.combat.damageFlash > 0);
+  }
+
+  if (el.btnOverlayRetry) {
+    el.btnOverlayRetry.textContent = `🔁 重試${label}`;
+  }
+
+  el.cfgRandomEvents.checked = sim.events.enabled;
 }
 
 export function updateTelemetryUI() {
@@ -126,6 +245,11 @@ export function updateTelemetryUI() {
     el.phaseBadge.style.color = 'var(--hud-red)';
     el.flightAlertText.textContent = '⚠️ STALL WARNING';
     el.flightAlertText.style.color = 'var(--hud-red)';
+  } else if (sim.mission.complete) {
+    el.phaseBadge.textContent = sim.mode === 'carrier' && sim.carrier.landed ? 'DECK LANDED' : 'MISSION COMPLETE';
+    el.phaseBadge.style.color = 'var(--hud-green)';
+    el.flightAlertText.textContent = '✅ MISSION COMPLETE';
+    el.flightAlertText.style.color = 'var(--hud-green)';
   } else if (sim.onGround) {
     el.phaseBadge.textContent = sim.airspeed > 5 ? 'TAKEOFF ROLL' : 'RUNWAY IDLE';
     el.phaseBadge.style.color = 'var(--hud-amber)';
@@ -137,4 +261,6 @@ export function updateTelemetryUI() {
     el.flightAlertText.textContent = 'NORMAL FLIGHT';
     el.flightAlertText.style.color = 'var(--hud-green)';
   }
+
+  updateMissionUI();
 }
