@@ -15,7 +15,11 @@ export function resizeCanvas() {
 // +Z = 前方 (北方, heading = 0°)
 // 螢幕座標：sx = cx + fx * scale (+fx 為螢幕右側)，sy = cy - fy * scale (+fy 為螢幕上方)
 //
-// 此投影與左右方向沿用原始單檔版本，未在重構時改動左/右或感測器正負號。
+// 畫面左右方向約定：
+// - +roll = 向右滾轉（右翼下沉、飛機右轉）
+// - 攝影機跟著向右滾轉時，世界（地平線）在畫面上會逆時針旋轉：
+//   地平線右端升高、左端降低（right side up）。
+// 感測器輸入的正負號保持不變；這裡只修正「世界→相機」的 roll 旋轉方向。
 export function worldToCameraSpace(wx, wy, wz, cam) {
   const dx = wx - cam.x;
   const dy = wy - cam.y;
@@ -34,10 +38,12 @@ export function worldToCameraSpace(wx, wy, wz, cam) {
   const pz = dy * sinP + rz * cosP;
 
   // 3. Roll (滾轉)
+  // 相機向右滾轉 (+roll) 時，右側地平線應在畫面中升高。
+  // 舊式用了相反的旋轉方向，會讓滾轉畫面左右顛倒。
   const cosR = Math.cos(cam.roll);
   const sinR = Math.sin(cam.roll);
-  const fx = rx * cosR + py * sinR;
-  const fy = -rx * sinR + py * cosR;
+  const fx = rx * cosR - py * sinR;
+  const fy = rx * sinR + py * cosR;
 
   return { x: fx, y: fy, z: pz };
 }
