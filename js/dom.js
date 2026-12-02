@@ -29,6 +29,8 @@ export const el = {
   eventLog: document.getElementById('eventLog'),
 
   cfgGripMode: document.getElementById('cfgGripMode'),
+  cfgDirectTilt: document.getElementById('cfgDirectTilt'),
+  directTiltNote: document.getElementById('directTiltNote'),
   cfgCurveMode: document.getElementById('cfgCurveMode'),
   cfgInvertPitch: document.getElementById('cfgInvertPitch'),
   cfgInvertRoll: document.getElementById('cfgInvertRoll'),
@@ -50,6 +52,7 @@ export const el = {
   valRawGrav: document.getElementById('valRawGrav'),
   valVsi: document.getElementById('valVsi'),
   valNearestObj: document.getElementById('valNearestObj'),
+  valAlignRoll: document.getElementById('valAlignRoll'),
 
   simPitchSlider: document.getElementById('simPitchSlider'),
   simPitchTxt: document.getElementById('simPitchTxt'),

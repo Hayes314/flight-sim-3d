@@ -2,6 +2,7 @@ export const STORAGE_KEY = 'flight_sim_full3d_cfg_v6';
 
 export const defaultConfig = {
   gripMode: 'auto',
+  directTilt: true,
   curveMode: 'expo',
   invertPitch: false,
   invertRoll: false,

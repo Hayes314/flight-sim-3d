@@ -9,13 +9,24 @@ import {
   addLog,
   syncConfigToUI,
   updateThrottleFromClientY,
-  updateTelemetryUI
+  updateTelemetryUI,
+  syncTiltModeUI
 } from './ui.js';
 
 function bindConfigListeners() {
   el.cfgGripMode.addEventListener('change', () => {
     userCfg.gripMode = el.cfgGripMode.value;
     if (sim.sensorActive) startCalibrationSampling(false);
+  });
+  el.cfgDirectTilt.addEventListener('change', () => {
+    userCfg.directTilt = el.cfgDirectTilt.checked;
+    syncTiltModeUI();
+    addLog(
+      userCfg.directTilt
+        ? '已啟用 1:1 對位模式 (真實 = 機體 = 畫面)'
+        : '已切換舊手感模式 (靈敏度/曲線/死區/平滑生效)',
+      'good'
+    );
   });
   el.cfgCurveMode.addEventListener('change', () => { userCfg.curveMode = el.cfgCurveMode.value; });
   el.cfgInvertPitch.addEventListener('change', () => { userCfg.invertPitch = el.cfgInvertPitch.checked; });

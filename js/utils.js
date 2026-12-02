@@ -1,5 +1,9 @@
 import { sim } from './state.js';
 
+export function clamp(value, min, max) {
+  return value < min ? min : value > max ? max : value;
+}
+
 export function wrapAngle(deg) {
   return ((deg + 180) % 360 + 360) % 360 - 180;
 }

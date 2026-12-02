@@ -4,7 +4,8 @@ import { worldObjects } from './world.js';
 import { el } from './dom.js';
 import { addLog, updateThrottleUI, showCrashOverlay, hideCrashOverlay } from './ui.js';
 import { startCalibrationSampling } from './sensors.js';
-import { wrapAngle, getCurrentStallSpeed } from './utils.js';
+import { applyDirectTilt } from './attitude.js';
+import { wrapAngle, clamp, getCurrentStallSpeed } from './utils.js';
 
 export function triggerCrash(reason) {
   if (sim.crashed) return;
@@ -152,44 +153,72 @@ export function updatePhysics(now) {
     return;
   }
 
-  sim.filteredPitch += wrapAngle(sim.rawPitch - sim.filteredPitch) * userCfg.smooth;
-  sim.filteredRoll += wrapAngle(sim.rawRoll - sim.filteredRoll) * userCfg.smooth;
+  // 1:1 direct sensor mode is the single source of truth:
+  // calibrated physical tilt -> sim.pitch / sim.roll -> flight + camera + HUD.
+  const directTilt = applyDirectTilt();
+  let targetPitch = sim.pitch;
+  let targetRoll = sim.roll;
+  let manualPitch = 0;
+  let manualRoll = 0;
 
-  let targetPitch = processAxisInput(
-    sim.filteredPitch, sim.zeroPitch, userCfg.deadzone,
-    userCfg.pitchSens, userCfg.invertPitch, userCfg.curveMode
-  );
-  let targetRoll = processAxisInput(
-    sim.filteredRoll, sim.zeroRoll, userCfg.deadzone,
-    userCfg.rollSens, userCfg.invertRoll, userCfg.curveMode
-  );
+  if (!directTilt) {
+    sim.filteredPitch += wrapAngle(sim.rawPitch - sim.filteredPitch) * userCfg.smooth;
+    sim.filteredRoll += wrapAngle(sim.rawRoll - sim.filteredRoll) * userCfg.smooth;
 
-  if (sim.isDraggingStick) {
-    targetRoll += (sim.stickOffsetX / 120) * 65 * (userCfg.invertRoll ? -1 : 1);
-    targetPitch += (sim.stickOffsetY / 120) * 45 * (userCfg.invertPitch ? -1 : 1);
+    targetPitch = processAxisInput(
+      sim.filteredPitch, sim.zeroPitch, userCfg.deadzone,
+      userCfg.pitchSens, userCfg.invertPitch, userCfg.curveMode
+    );
+    targetRoll = processAxisInput(
+      sim.filteredRoll, sim.zeroRoll, userCfg.deadzone,
+      userCfg.rollSens, userCfg.invertRoll, userCfg.curveMode
+    );
   }
 
-  if (sim.keys['ArrowUp'] || sim.keys['KeyW']) targetPitch -= 24;
-  if (sim.keys['ArrowDown'] || sim.keys['KeyS']) targetPitch += 24;
-  if (sim.keys['ArrowLeft'] || sim.keys['KeyA']) targetRoll -= 45;
-  if (sim.keys['ArrowRight'] || sim.keys['KeyD']) targetRoll += 45;
+  if (sim.isDraggingStick) {
+    manualRoll += (sim.stickOffsetX / 120) * 65 * (userCfg.invertRoll ? -1 : 1);
+    manualPitch += (sim.stickOffsetY / 120) * 45 * (userCfg.invertPitch ? -1 : 1);
+  }
+
+  if (sim.keys['ArrowUp'] || sim.keys['KeyW']) manualPitch -= 24;
+  if (sim.keys['ArrowDown'] || sim.keys['KeyS']) manualPitch += 24;
+  if (sim.keys['ArrowLeft'] || sim.keys['KeyA']) manualRoll -= 45;
+  if (sim.keys['ArrowRight'] || sim.keys['KeyD']) manualRoll += 45;
   if (sim.keys['ShiftLeft']) { sim.throttle = Math.min(1, sim.throttle + 0.45 * dt); updateThrottleUI(); }
   if (sim.keys['ControlLeft']) { sim.throttle = Math.max(0, sim.throttle - 0.45 * dt); updateThrottleUI(); }
+
+  if (directTilt) {
+    // Optional manual trim writes into the same canonical attitude.
+    sim.pitch = clamp(sim.pitch + manualPitch, -75, 75);
+    sim.roll = clamp(sim.roll + manualRoll, -135, 135);
+    targetPitch = sim.pitch;
+    targetRoll = sim.roll;
+  } else {
+    targetPitch += manualPitch;
+    targetRoll += manualRoll;
+  }
 
   if (sim.onGround) {
     const steerYaw = (targetRoll / 45) * 18 * (Math.min(80, sim.airspeed) / 80);
     sim.heading = (sim.heading + steerYaw * dt + 360) % 360;
-    sim.roll *= Math.pow(0.05, dt);
+    if (!directTilt) sim.roll *= Math.pow(0.05, dt);
 
     const elevatorAuthority = Math.max(0, Math.min(1, (sim.airspeed - 70) / 30));
     const maxGroundPitch = 15 * elevatorAuthority;
     const clampedGroundPitch = Math.max(-1, Math.min(maxGroundPitch, targetPitch));
-    sim.pitch += (clampedGroundPitch - sim.pitch) * 5.0 * dt;
+    if (!directTilt) {
+      sim.pitch += (clampedGroundPitch - sim.pitch) * 5.0 * dt;
+    }
   } else {
     targetPitch = Math.max(-75, Math.min(75, targetPitch));
     targetRoll = Math.max(-135, Math.min(135, targetRoll));
-    sim.pitch += (targetPitch - sim.pitch) * 6.0 * dt;
-    sim.roll += (targetRoll - sim.roll) * 7.0 * dt;
+    if (!directTilt) {
+      sim.pitch += (targetPitch - sim.pitch) * 6.0 * dt;
+      sim.roll += (targetRoll - sim.roll) * 7.0 * dt;
+    } else {
+      sim.pitch = clamp(sim.pitch, -75, 75);
+      sim.roll = clamp(sim.roll, -135, 135);
+    }
   }
 
   const speedMps = sim.airspeed * 0.5144;
@@ -207,8 +236,10 @@ export function updatePhysics(now) {
       sim.stallWingDropDir = Math.random() < 0.5 ? -1 : 1;
       addLog(`⚠️ 氣動失速警告！空速 ${Math.round(sim.airspeed)} kt，請推桿低頭增速`, 'crit');
     }
-    sim.pitch -= 21.0 * dt;
-    sim.roll += sim.stallWingDropDir * 15.0 * dt;
+    if (!directTilt) {
+      sim.pitch -= 21.0 * dt;
+      sim.roll += sim.stallWingDropDir * 15.0 * dt;
+    }
     sim.buffetOffsetX = (Math.random() - 0.5) * 8;
     sim.buffetOffsetY = (Math.random() - 0.5) * 8;
   } else {

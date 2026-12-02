@@ -487,3 +487,53 @@ input[type="range"] {
 .sim-pitch-row {
   margin-bottom: 8px;
 }
+
+/* 1:1 tilt alignment mode */
+.toggle-feature {
+  padding: 6px 8px;
+  margin: 0 -2px;
+  border: 1px solid rgba(0, 229, 255, 0.24);
+  border-radius: 7px;
+  background: rgba(0, 229, 255, 0.06);
+  color: var(--hud-cyan);
+  font-weight: 700;
+}
+
+.toggle-feature input[type="checkbox"] {
+  accent-color: var(--hud-green);
+}
+
+.cfg-note {
+  margin: 0 0 2px;
+  padding: 6px 8px;
+  border-left: 2px solid var(--hud-green);
+  border-radius: 0 6px 6px 0;
+  background: rgba(0, 255, 136, 0.05);
+  color: var(--text-muted);
+  font-size: 0.68rem;
+  line-height: 1.45;
+}
+
+.cfg-note.is-off {
+  border-left-color: var(--hud-amber);
+  background: rgba(255, 170, 0, 0.05);
+  color: #c9a768;
+}
+
+.cfg-row.is-disabled {
+  opacity: 0.38;
+}
+
+input[type="range"]:disabled,
+select:disabled {
+  cursor: not-allowed;
+}
+
+.inst-box-wide {
+  grid-column: 1 / -1;
+}
+
+.inst-box-wide .val {
+  font-size: 0.84rem;
+  letter-spacing: 0.02em;
+}
