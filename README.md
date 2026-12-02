@@ -1,5 +1,8 @@
 # 全 3D 透視體感飛行模擬駕駛
 
+**Live Demo:** https://hayes314.github.io/flight-sim-3d/  
+**Repository:** https://github.com/Hayes314/flight-sim-3d
+
 可直接部署到 GitHub Pages 的靜態 3D 飛行模擬器。原本的單一 HTML 已拆成 HTML、CSS 與 ES Modules；遊戲玩法、視覺設計、HUD、感測器正負號與左右視角行為皆沿用原版。
 
 ## 功能
