@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="description" content="全 3D 透視體感飛行模擬駕駛：三段視角、跑道起飛、進場降落、感測器體感操縱與完整 HUD。" />
+  <title>全 3D 透視體感飛行模擬駕駛 - 修正畫面左右方向</title>
+  <link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+  <header>
+    <h1>✈️ 全 3D 透視體感飛行模擬駕駛 (已修正畫面左右視角方向)</h1>
+    <div class="status-badge">
+      <span class="status-dot" id="sensorDot"></span>
+      <span id="sensorStatusText">啟動感測器後將自動採樣 8 幀校準水平零點</span>
+    </div>
+  </header>
+
+  <main class="main-layout">
+    <section class="card" aria-label="飛行模擬主畫面">
+      <div class="card-title">
+        <div class="camera-tabs">
+          <button class="cam-btn active" data-cam="fpv" type="button">👁️ 第一人稱 HUD</button>
+          <button class="cam-btn" data-cam="tpv_rear" type="button">🛩️ 第三人稱 (後方)</button>
+          <button class="cam-btn" data-cam="tpv_front" type="button">🎥 第三人稱 (正面)</button>
+        </div>
+        <span id="flightAlertText" class="flight-alert">TAKEOFF READY</span>
+      </div>
+
+      <div class="cockpit-stage">
+        <div class="hud-screen-wrap" id="hudWrap">
+          <canvas id="simCanvas"></canvas>
+
+          <div class="crash-overlay" id="crashOverlay">
+            <h2>💥 AIRCRAFT CRASHED — GAME OVER</h2>
+            <p id="crashReasonText">飛機撞擊地面建築物，結構嚴重受損。</p>
+            <div class="crash-actions">
+              <button class="primary" id="btnOverlayTakeoff" type="button">🛫 跑道起飛重來</button>
+              <button class="cyan-btn" id="btnOverlayApproach" type="button">🛬 進場降落重來</button>
+            </div>
+          </div>
+        </div>
+
+        <div class="throttle-panel">
+          <div class="throttle-label">THRUST<br />油門</div>
+          <div class="throttle-track" id="throttleTrack">
+            <div class="throttle-fill" id="throttleFill"></div>
+            <div class="throttle-knob" id="throttleKnob"></div>
+          </div>
+          <div class="throttle-val" id="throttleValText">0%</div>
+        </div>
+      </div>
+
+      <div class="controls-row">
+        <button class="primary" id="btnStartSensor" type="button">📡 啟動並自動校準感測器</button>
+        <button class="cyan-btn" id="btnCalibrate" type="button">🎯 重新校準零點</button>
+        <button class="primary" id="btnTakeoffReset" type="button">🛫 跑道起飛模式</button>
+        <button class="warn" id="btnApproachReset" type="button">🛬 進場降落模式</button>
+        <button id="btnGear" type="button">🛞 起落架: 放下</button>
+        <button id="btnFlaps" type="button">🪽 襟翼: 15°</button>
+        <button id="btnBrake" type="button">🛑 煞車</button>
+      </div>
+
+      <div class="config-section">
+        <div class="card-title config-heading">
+          <span class="section-label-cyan">⚙️ 玩家裝置手動調整設定</span>
+          <div class="mini-actions">
+            <button id="btnSaveCfg" class="cyan-btn btn-mini" type="button">💾 儲存</button>
+            <button id="btnDefaultCfg" class="btn-mini" type="button">預設</button>
+          </div>
+        </div>
+
+        <div class="device-config-grid">
+          <div class="cfg-block">
+            <div class="cfg-block-title">握持方向與軸向定義</div>
+            <div class="cfg-row">
+              <label for="cfgGripMode"><span>握持模式</span></label>
+              <select id="cfgGripMode">
+                <option value="auto">自動偵測 (橫屏/直屏)</option>
+                <option value="landscape">強制橫屏雙手握持</option>
+                <option value="portrait">強制直屏單手握持</option>
+              </select>
+            </div>
+            <div class="cfg-row">
+              <label for="cfgCurveMode"><span>響應曲線</span></label>
+              <select id="cfgCurveMode">
+                <option value="linear">線性 1:1</option>
+                <option value="expo" selected>指數 Expo (細膩微調)</option>
+              </select>
+            </div>
+            <label class="toggle-item">
+              <span>反轉俯仰軸 (Invert Pitch)</span>
+              <input type="checkbox" id="cfgInvertPitch" />
+            </label>
+            <label class="toggle-item">
+              <span>反轉滾轉軸 (Invert Roll)</span>
+              <input type="checkbox" id="cfgInvertRoll" />
+            </label>
+          </div>
+
+          <div class="cfg-block">
+            <div class="cfg-block-title">雙軸靈敏度、死區與抗抖動</div>
+            <div class="cfg-row">
+              <label for="cfgPitchSens"><span>俯仰靈敏度</span><span class="val-tag" id="lblPitchSens">1.5x</span></label>
+              <input type="range" id="cfgPitchSens" min="0.4" max="3.5" step="0.1" value="1.5" />
+            </div>
+            <div class="cfg-row">
+              <label for="cfgRollSens"><span>滾轉靈敏度</span><span class="val-tag" id="lblRollSens">1.6x</span></label>
+              <input type="range" id="cfgRollSens" min="0.4" max="3.5" step="0.1" value="1.6" />
+            </div>
+            <div class="cfg-row">
+              <label for="cfgDeadzone"><span>防手震死區 (Pitch / Roll)</span><span class="val-tag" id="lblDeadzone">2.0°</span></label>
+              <input type="range" id="cfgDeadzone" min="0" max="10" step="0.5" value="2.0" />
+            </div>
+            <div class="cfg-row">
+              <label for="cfgSmooth"><span>陀螺儀平滑濾波</span><span class="val-tag" id="lblSmooth">0.22</span></label>
+              <input type="range" id="cfgSmooth" min="0.05" max="0.80" step="0.01" value="0.22" />
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <aside class="telemetry-col" aria-label="飛行遙測與紀錄">
+      <section class="card">
+        <div class="card-title">
+          <span>3D Flight &amp; Left/Right View Telemetry</span>
+          <span id="phaseBadge" class="phase-badge">RUNWAY IDLE</span>
+        </div>
+        <div class="instrument-grid">
+          <div class="inst-box">
+            <div class="lbl">指示空速 IAS / 抬輪 Vr</div>
+            <div class="val" id="valAirspeed">0 / 95 kt</div>
+          </div>
+          <div class="inst-box">
+            <div class="lbl">離地高度 AGL</div>
+            <div class="val" id="valAltitude">0 ft</div>
+          </div>
+          <div class="inst-box">
+            <div class="lbl">俯仰 Pitch / 攻角 AoA</div>
+            <div class="val cyan" id="valPitchAoa">+0.0° / +0.0°</div>
+          </div>
+          <div class="inst-box">
+            <div class="lbl">滾轉角 ROLL / 航向 HDG</div>
+            <div class="val cyan" id="valRoll">0.0° / 000°</div>
+          </div>
+          <div class="inst-box">
+            <div class="lbl">自動校準零點 (P0 / R0)</div>
+            <div class="val amber" id="valZeroPoint">等待感測器</div>
+          </div>
+          <div class="inst-box">
+            <div class="lbl">重力原始傾角 (P / R)</div>
+            <div class="val" id="valRawGrav">0.0° / 0.0°</div>
+          </div>
+          <div class="inst-box">
+            <div class="lbl">垂直速率 VSI</div>
+            <div class="val amber" id="valVsi">0 fpm</div>
+          </div>
+          <div class="inst-box">
+            <div class="lbl">最近建築障礙物距離</div>
+            <div class="val cyan" id="valNearestObj">-- m</div>
+          </div>
+        </div>
+      </section>
+
+      <section class="card">
+        <div class="card-title">
+          <span>📋 起飛階段、校準與碰撞黑盒子</span>
+          <button id="btnClearLog" class="btn-xs" type="button">清除</button>
+        </div>
+        <div class="event-log" id="eventLog"></div>
+      </section>
+
+      <section class="card sim-box">
+        <div class="card-title">
+          <span class="section-label-amber">🕹️ 桌面虛擬傾斜輸入 (Shift/Ctrl 油門, W/S/A/D 舵面)</span>
+        </div>
+        <div class="cfg-row sim-pitch-row">
+          <label for="simPitchSlider"><span>前後傾斜 Pitch (+拉高抬頭 / -推低俯衝)</span><span class="val-tag" id="simPitchTxt">0°</span></label>
+          <input type="range" id="simPitchSlider" min="-45" max="45" step="1" value="0" />
+        </div>
+        <div class="cfg-row">
+          <label for="simRollSlider"><span>左右傾斜 Roll (-向左轉彎 / +向右轉彎)</span><span class="val-tag" id="simRollTxt">0°</span></label>
+          <input type="range" id="simRollSlider" min="-60" max="60" step="1" value="0" />
+        </div>
+      </section>
+    </aside>
+  </main>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
