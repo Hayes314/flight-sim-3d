@@ -1,11 +1,10 @@
 import { sim } from './state.js';
-import { userCfg } from './config.js';
 import { worldObjects } from './world.js';
 import { el } from './dom.js';
 import { addLog, updateThrottleUI, showCrashOverlay, hideCrashOverlay, showEventBanner } from './ui.js';
 import { startCalibrationSampling } from './sensors.js';
-import { applyDirectTilt } from './attitude.js';
-import { wrapAngle, clamp, getCurrentStallSpeed } from './utils.js';
+import { updateControlTargets } from './attitude.js';
+import { updateFlightModel } from './flightModel.js';
 import { configureWeather } from './weather.js';
 import { getCarrierDeckContact } from './carrier.js';
 import { resetRandomEvents } from './events.js';
@@ -50,6 +49,18 @@ export function resetToTakeoff() {
   sim.mission.route = [];
   sim.mission.navIndex = 0;
   sim.engineHealth = 1;
+  sim.controlRoll = 0;
+  sim.controlPitch = 0;
+  sim.targetBank = 0;
+  sim.targetPitch = 0;
+  sim.rollRate = 0;
+  sim.pitchRate = 0;
+  sim.flightPathAngle = 0;
+  sim.lift = 0;
+  sim.drag = 0;
+  sim.thrust = 0;
+  sim.justLiftedOff = false;
+  sim.justStalled = false;
   configureWeather('calm');
   resetRandomEvents();
   hideCrashOverlay();
@@ -102,6 +113,18 @@ export function resetToApproach() {
   sim.mission.route = [];
   sim.mission.navIndex = 0;
   sim.engineHealth = 1;
+  sim.controlRoll = 0;
+  sim.controlPitch = 0;
+  sim.targetBank = 0;
+  sim.targetPitch = 0;
+  sim.rollRate = 0;
+  sim.pitchRate = 0;
+  sim.flightPathAngle = 0;
+  sim.lift = 0;
+  sim.drag = 0;
+  sim.thrust = 0;
+  sim.justLiftedOff = false;
+  sim.justStalled = false;
   configureWeather('approach');
   resetRandomEvents();
   hideCrashOverlay();
@@ -112,8 +135,8 @@ export function resetToApproach() {
   sim.pitch = -1.5;
   sim.roll = 0;
   sim.heading = 0;
-  sim.throttle = 0.50;
-  sim.airspeed = 135;
+  sim.throttle = 0.42;
+  sim.airspeed = 128;
   sim.verticalSpeed = -3.2;
   sim.onGround = false;
   sim.isStalling = false;
@@ -180,114 +203,8 @@ export function updatePhysics(now) {
     return;
   }
 
-  // 1:1 direct sensor mode is the single source of truth:
-  // calibrated physical tilt -> sim.pitch / sim.roll -> flight + camera + HUD.
-  const directTilt = applyDirectTilt(dt);
-  let targetPitch = sim.pitch;
-  let targetRoll = sim.roll;
-  let manualPitch = 0;
-  let manualRoll = 0;
-
-  if (!directTilt) {
-    sim.filteredPitch += wrapAngle(sim.rawPitch - sim.filteredPitch) * userCfg.smooth;
-    sim.filteredRoll += wrapAngle(sim.rawRoll - sim.filteredRoll) * userCfg.smooth;
-
-    targetPitch = processAxisInput(
-      sim.filteredPitch, sim.zeroPitch, userCfg.deadzone,
-      userCfg.pitchSens, userCfg.invertPitch, userCfg.curveMode
-    );
-    targetRoll = processAxisInput(
-      sim.filteredRoll, sim.zeroRoll, userCfg.deadzone,
-      userCfg.rollSens, userCfg.invertRoll, userCfg.curveMode
-    );
-  }
-
-  if (sim.isDraggingStick) {
-    manualRoll += (sim.stickOffsetX / 120) * 65 * (userCfg.invertRoll ? -1 : 1);
-    manualPitch += (sim.stickOffsetY / 120) * 45 * (userCfg.invertPitch ? -1 : 1);
-  }
-
-  if (sim.keys['ArrowUp'] || sim.keys['KeyW']) manualPitch -= 24;
-  if (sim.keys['ArrowDown'] || sim.keys['KeyS']) manualPitch += 24;
-  if (sim.keys['ArrowLeft'] || sim.keys['KeyA']) manualRoll -= 45;
-  if (sim.keys['ArrowRight'] || sim.keys['KeyD']) manualRoll += 45;
   if (sim.keys['ShiftLeft']) { sim.throttle = Math.min(1, sim.throttle + 0.45 * dt); updateThrottleUI(); }
   if (sim.keys['ControlLeft']) { sim.throttle = Math.max(0, sim.throttle - 0.45 * dt); updateThrottleUI(); }
-
-  if (directTilt) {
-    // Optional manual trim writes into the same canonical attitude.
-    sim.pitch = clamp(sim.pitch + manualPitch, -75, 75);
-    sim.roll = clamp(sim.roll + manualRoll, -135, 135);
-    targetPitch = sim.pitch;
-    targetRoll = sim.roll;
-  } else {
-    targetPitch += manualPitch;
-    targetRoll += manualRoll;
-  }
-
-  if (sim.onGround) {
-    const steerYaw = (targetRoll / 45) * 18 * (Math.min(80, sim.airspeed) / 80);
-    sim.heading = (sim.heading + steerYaw * dt + 360) % 360;
-    if (!directTilt) sim.roll *= Math.pow(0.05, dt);
-
-    const elevatorAuthority = Math.max(0, Math.min(1, (sim.airspeed - 70) / 30));
-    const maxGroundPitch = 15 * elevatorAuthority;
-    const clampedGroundPitch = Math.max(-1, Math.min(maxGroundPitch, targetPitch));
-    if (!directTilt) {
-      sim.pitch += (clampedGroundPitch - sim.pitch) * 5.0 * dt;
-    }
-  } else {
-    targetPitch = Math.max(-75, Math.min(75, targetPitch));
-    targetRoll = Math.max(-135, Math.min(135, targetRoll));
-    if (!directTilt) {
-      sim.pitch += (targetPitch - sim.pitch) * 6.0 * dt;
-      sim.roll += (targetRoll - sim.roll) * 7.0 * dt;
-    } else {
-      sim.pitch = clamp(sim.pitch, -75, 75);
-      sim.roll = clamp(sim.roll, -135, 135);
-    }
-  }
-
-  const speedMps = sim.airspeed * 0.5144;
-  const flightPathAngle = speedMps > 10
-    ? Math.atan2(sim.verticalSpeed, speedMps) * (180 / Math.PI)
-    : 0;
-  sim.aoa = sim.onGround ? sim.pitch : (sim.pitch - flightPathAngle);
-
-  const stallSpeed = getCurrentStallSpeed();
-  const wasStalling = sim.isStalling;
-  sim.isStalling = !sim.onGround && sim.posY > 3 && (sim.airspeed < stallSpeed || sim.aoa > 18.0);
-
-  if (sim.isStalling) {
-    if (!wasStalling) {
-      sim.stallWingDropDir = Math.random() < 0.5 ? -1 : 1;
-      addLog(`⚠️ 氣動失速警告！空速 ${Math.round(sim.airspeed)} kt，請推桿低頭增速`, 'crit');
-    }
-    if (!directTilt) {
-      sim.pitch -= 21.0 * dt;
-      sim.roll += sim.stallWingDropDir * 15.0 * dt;
-    }
-    sim.buffetOffsetX = (Math.random() - 0.5) * 8;
-    sim.buffetOffsetY = (Math.random() - 0.5) * 8;
-  } else {
-    sim.buffetOffsetX *= 0.7;
-    sim.buffetOffsetY *= 0.7;
-  }
-
-  const gearDrag = sim.gearDown ? 35 : 0;
-  const flapDrag = sim.flapsLevel * 20;
-  const pitchRad = sim.pitch * (Math.PI / 180);
-  const gravityEffect = sim.onGround ? 0 : Math.sin(pitchRad) * 88;
-
-  const engineFactor = 0.42 + 0.58 * clamp(sim.engineHealth ?? 1, 0, 1);
-  const maxSpeed = Math.max(45, (380 - gearDrag - flapDrag) * engineFactor);
-  const targetSpeed = Math.max(0, sim.throttle * maxSpeed - gravityEffect - (sim.onGround ? 12 : 0));
-  const accelRate = sim.onGround ? 0.34 : 0.44;
-  sim.airspeed += (targetSpeed - sim.airspeed) * accelRate * dt;
-
-  if (sim.onGround && sim.braking) {
-    sim.airspeed = Math.max(0, sim.airspeed - 30 * dt);
-  }
 
   if (sim.onGround && sim.throttle > 0.7) {
     if (!sim.v1Announced && sim.airspeed >= 80) {
@@ -300,34 +217,36 @@ export function updatePhysics(now) {
     }
   }
 
-  const rollRad = sim.roll * (Math.PI / 180);
+  const wasStalling = sim.isStalling;
+  const wasOnGround = sim.onGround;
+
+  updateControlTargets(dt);
+  updateFlightModel(dt);
+
+  if (!wasOnGround && sim.onGround) {
+    addLog('🛬 接地 · 進入地面滾行', 'good');
+  }
+  if (sim.justLiftedOff) {
+    addLog(`🛫 離地起飛成功！(Liftoff at ${Math.round(sim.airspeed)} kt)`, 'good');
+  }
+
+  // Vertical position is integrated after the flight model has produced a
+  // physical climb rate. The landing/carrier checks below then see a coherent
+  // altitude and vertical speed.
   if (!sim.onGround) {
-    const flapLift = 1 + sim.flapsLevel * 0.14;
-    const stallLoss = sim.isStalling ? 0.42 : 1.0;
-    const targetVs = (sim.airspeed * 0.5144) * Math.sin(pitchRad) * flapLift * stallLoss
-                     - (sim.isStalling ? 8.5 : 0);
-    sim.verticalSpeed += (targetVs - sim.verticalSpeed) * 3.8 * dt;
     sim.posY += sim.verticalSpeed * dt;
+  }
 
-    // 向左滾轉 (roll < 0) -> turnRate < 0 -> heading 減少 (0° -> 350°) -> sin(hdgRad) < 0 -> posX 往 -X 左側移動
-    // 向右滾轉 (roll > 0) -> turnRate > 0 -> heading 增加 (0° -> 10°) -> sin(hdgRad) > 0 -> posX 往 +X 右側移動
-    const turnRate = Math.sin(rollRad) * 18.0 * (Math.max(80, sim.airspeed) / 220);
-    sim.heading = (sim.heading + turnRate * dt + 360) % 360;
-
-    const bankG = 1 / Math.max(0.28, Math.cos(Math.min(1.25, Math.abs(rollRad))));
-    sim.gLoad += (bankG - sim.gLoad) * 5.0 * dt;
-  } else {
-    const liftoffSpeed = Math.max(88, stallSpeed * 0.96);
-    if (sim.airspeed >= liftoffSpeed && sim.pitch > 5.5) {
-      sim.onGround = false;
-      sim.verticalSpeed = Math.max(2.5, (sim.airspeed - liftoffSpeed) * 0.18 + 2.2);
-      sim.posY = 0.6;
-      addLog(`🛫 離地起飛成功！(Liftoff at ${Math.round(sim.airspeed)} kt)`, 'good');
-    } else {
-      sim.posY = sim.mode === 'carrier' ? sim.carrier.deckY : 0;
-      sim.verticalSpeed = 0;
-      sim.gLoad += (1.0 - sim.gLoad) * 8.0 * dt;
+  if (sim.isStalling) {
+    if (!wasStalling || sim.justStalled) {
+      sim.stallWingDropDir = Math.random() < 0.5 ? -1 : 1;
+      addLog(`⚠️ 氣動失速警告！AoA ${sim.aoa.toFixed(1)}°，空速 ${Math.round(sim.airspeed)} kt，請推桿低頭增速`, 'crit');
     }
+    sim.buffetOffsetX = (Math.random() - 0.5) * 8;
+    sim.buffetOffsetY = (Math.random() - 0.5) * 8;
+  } else {
+    sim.buffetOffsetX *= 0.7;
+    sim.buffetOffsetY *= 0.7;
   }
 
   if (!sim.onGround && sim.environment === 'sea') {

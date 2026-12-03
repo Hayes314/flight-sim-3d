@@ -20,9 +20,23 @@ export const sim = {
   posY: 0,
   posZ: 80,
 
-  pitch: 0,   // +抬頭仰角 / -低頭俯衝
-  roll: 0,    // +向右滾轉 / -向左滾轉
+  pitch: 0,   // +抬頭仰角 / -低頭俯衝 (aircraft attitude)
+  roll: 0,    // +向右滾轉 / -向左滾轉 (aircraft attitude)
   heading: 0, // 0° 朝向 +Z，90° 朝向 +X (右側塔台方向)，270° 朝向 -X (左側機庫方向)
+
+  // Pilot input (normalised -1..1) and the resulting commanded attitude.
+  controlRoll: 0,
+  controlPitch: 0,
+  targetBank: 0,
+  targetPitch: 0,
+  rollRate: 0,
+  pitchRate: 0,
+  flightPathAngle: 0,
+  lift: 0,
+  drag: 0,
+  thrust: 0,
+  justLiftedOff: false,
+  justStalled: false,
   throttle: 0.0,
   airspeed: 0,
   verticalSpeed: 0,

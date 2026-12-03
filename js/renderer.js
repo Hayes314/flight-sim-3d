@@ -1,5 +1,4 @@
 import { sim } from './state.js';
-import { userCfg } from './config.js';
 import { worldObjects, worldMountains } from './world.js';
 import { el, ctx } from './dom.js';
 
@@ -269,9 +268,9 @@ function draw3DAircraft(cam, fov, cx, cy, dpr) {
   ctx.save();
   ctx.translate(pCenter.x + sim.buffetOffsetX * dpr, pCenter.y + sim.buffetOffsetY * dpr);
 
-  // In 1:1 mode the camera rolls with the aircraft, so the aircraft is
-  // level relative to the camera frame and the horizon conveys the bank.
-  const visualRoll = userCfg.directTilt ? 0 : (isFront ? -sim.roll : sim.roll);
+  // The chase camera follows the aircraft attitude, so the aircraft is level
+  // relative to the camera frame while the horizon conveys bank/pitch.
+  const visualRoll = 0;
   ctx.rotate(visualRoll * Math.PI / 180);
 
   const s = Math.max(0.6, pCenter.scale * 0.14);
@@ -365,14 +364,13 @@ function draw3DAircraft(cam, fov, cx, cy, dpr) {
 /**
  * Camera pose used by the renderer.
  *
- * In 1:1 alignment mode cam.pitch / cam.roll are exactly sim.pitch / sim.roll.
- * That is the single canonical attitude: sensor -> flight -> camera -> HUD.
+ * The camera follows the aerodynamic aircraft attitude (sim.pitch / sim.roll),
+ * never the raw sensor command. Sensor input is only a pilot command.
  */
 export function getActiveCamera() {
   const hdgRad = sim.heading * (Math.PI / 180);
   const pitchRad = sim.pitch * (Math.PI / 180);
   const rollRad = sim.roll * (Math.PI / 180);
-  const direct = userCfg.directTilt;
 
   if (sim.cameraMode === 'tpv_rear') {
     return {
@@ -380,8 +378,8 @@ export function getActiveCamera() {
       y: sim.posY + 6.8,
       z: sim.posZ - Math.cos(hdgRad) * 26,
       yaw: hdgRad,
-      pitch: direct ? pitchRad : pitchRad * 0.45 - 0.06,
-      roll: direct ? rollRad : rollRad * 0.25
+      pitch: pitchRad,
+      roll: rollRad
     };
   }
 
@@ -391,8 +389,8 @@ export function getActiveCamera() {
       y: sim.posY + 5.8,
       z: sim.posZ + Math.cos(hdgRad) * 24,
       yaw: hdgRad + Math.PI,
-      pitch: direct ? pitchRad : -0.05,
-      roll: direct ? rollRad : -rollRad * 0.2
+      pitch: pitchRad,
+      roll: rollRad
     };
   }
 

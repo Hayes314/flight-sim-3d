@@ -106,11 +106,7 @@
                 <option value="expo" selected>指數 Expo (細膩微調)</option>
               </select>
             </div>
-            <label class="toggle-item toggle-feature">
-              <span>1:1 對位模式（真實＝機體＝畫面）</span>
-              <input type="checkbox" id="cfgDirectTilt" checked />
-            </label>
-            <p class="cfg-note" id="directTiltNote">啟用中：三個傾斜角度共用同一個變數；下方靈敏度／曲線／死區／平滑暫不套用。</p>
+            <p class="cfg-note">氣動姿態模式：陀螺儀只作為操縱輸入；機身與視角會依空速、升力、失速、阻尼與慣性反應，不再直接貼合手機角度。</p>
             <label class="toggle-item">
               <span>反轉俯仰軸 (Invert Pitch)</span>
               <input type="checkbox" id="cfgInvertPitch" />
@@ -210,7 +206,7 @@
             <div class="val amber" id="valZeroPoint">等待感測器</div>
           </div>
           <div class="inst-box">
-            <div class="lbl">穩定後姿態 (P / R)</div>
+            <div class="lbl">機體姿態 (P / R)</div>
             <div class="val" id="valRawGrav">0.0° / 0.0°</div>
           </div>
           <div class="inst-box">
@@ -222,7 +218,7 @@
             <div class="val cyan" id="valNearestObj">-- m</div>
           </div>
           <div class="inst-box inst-box-wide">
-            <div class="lbl">1:1 對位檢查（穩定 / 機體 / 畫面 Roll）</div>
+            <div class="lbl">感測器指令 → 機體 → 畫面 Roll</div>
             <div class="val" id="valAlignRoll">-- / -- / --</div>
           </div>
         </div>

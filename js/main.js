@@ -5,7 +5,6 @@ import { generate3DWorld } from './world.js';
 import { enableFlightSensors, startCalibrationSampling, autoAttachSensors } from './sensors.js';
 import { updatePhysics, resetToTakeoff, resetToApproach } from './physics.js';
 import { resizeCanvas, render3DScene } from './renderer.js';
-import { resetTiltFilter } from './attitude.js';
 import { updateWeather } from './weather.js';
 import { updateEvents } from './events.js';
 import { updateCombat, fireMissile } from './combat.js';
@@ -16,24 +15,12 @@ import {
   syncConfigToUI,
   updateThrottleFromClientY,
   updateTelemetryUI,
-  syncTiltModeUI
 } from './ui.js';
 
 function bindConfigListeners() {
   el.cfgGripMode.addEventListener('change', () => {
     userCfg.gripMode = el.cfgGripMode.value;
     if (sim.sensorActive) startCalibrationSampling(false);
-  });
-  el.cfgDirectTilt.addEventListener('change', () => {
-    userCfg.directTilt = el.cfgDirectTilt.checked;
-    resetTiltFilter();
-    syncTiltModeUI();
-    addLog(
-      userCfg.directTilt
-        ? '已啟用 1:1 對位模式 (真實 = 機體 = 畫面)'
-        : '已切換舊手感模式 (靈敏度/曲線/死區/平滑生效)',
-      'good'
-    );
   });
   el.cfgCurveMode.addEventListener('change', () => { userCfg.curveMode = el.cfgCurveMode.value; });
   el.cfgInvertPitch.addEventListener('change', () => { userCfg.invertPitch = el.cfgInvertPitch.checked; });

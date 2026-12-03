@@ -41,8 +41,6 @@ export const el = {
   eventLog: document.getElementById('eventLog'),
 
   cfgGripMode: document.getElementById('cfgGripMode'),
-  cfgDirectTilt: document.getElementById('cfgDirectTilt'),
-  directTiltNote: document.getElementById('directTiltNote'),
   cfgRandomEvents: document.getElementById('cfgRandomEvents'),
   cfgCurveMode: document.getElementById('cfgCurveMode'),
   cfgInvertPitch: document.getElementById('cfgInvertPitch'),

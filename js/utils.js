@@ -9,7 +9,9 @@ export function wrapAngle(deg) {
 }
 
 export function getCurrentStallSpeed() {
-  const flapReduction = sim.flapsLevel * 10;
-  const loadFactor = 1 / Math.max(0.4, Math.cos(Math.min(1.15, Math.abs(sim.roll) * Math.PI / 180)));
-  return (108 - flapReduction) * Math.sqrt(loadFactor);
+  // Aerodynamic stall speed for the simplified 1200 kg / 16 m² aircraft.
+  const loadFactor = 1 / Math.max(0.32, Math.cos(Math.min(75, Math.abs(sim.roll)) * Math.PI / 180));
+  const flapLift = 1 + sim.flapsLevel * 0.03;
+  const speedMps = Math.sqrt((2 * 1200 * 9.80665 * loadFactor) / (1.225 * 16 * 1.55 * flapLift));
+  return speedMps / 0.514444;
 }

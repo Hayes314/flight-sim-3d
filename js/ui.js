@@ -47,7 +47,6 @@ export function updateThrottleFromClientY(clientY) {
 
 export function syncConfigToUI() {
   el.cfgGripMode.value = userCfg.gripMode;
-  el.cfgDirectTilt.checked = userCfg.directTilt;
   el.cfgRandomEvents.checked = userCfg.randomEvents;
   el.cfgCurveMode.value = userCfg.curveMode;
   el.cfgInvertPitch.checked = userCfg.invertPitch;
@@ -61,34 +60,9 @@ export function syncConfigToUI() {
   el.lblRollSens.textContent = `${userCfg.rollSens.toFixed(1)}x`;
   el.lblDeadzone.textContent = `${userCfg.deadzone.toFixed(1)}°`;
   el.lblSmooth.textContent = userCfg.smooth.toFixed(2);
-  syncTiltModeUI();
   sim.events.enabled = userCfg.randomEvents;
 }
 
-export function syncTiltModeUI() {
-  const direct = userCfg.directTilt;
-  const controls = [
-    el.cfgCurveMode,
-    el.cfgPitchSens,
-    el.cfgRollSens,
-    el.cfgDeadzone,
-    el.cfgSmooth
-  ];
-
-  for (const control of controls) {
-    if (!control) continue;
-    control.disabled = direct;
-    const row = control.closest('.cfg-row');
-    if (row) row.classList.toggle('is-disabled', direct);
-  }
-
-  if (el.directTiltNote) {
-    el.directTiltNote.classList.toggle('is-off', !direct);
-    el.directTiltNote.textContent = direct
-      ? '啟用中：真實、機體與畫面傾角共用同一個變數；下方靈敏度／曲線／死區／平滑暫不套用。'
-      : '已停用：使用下方靈敏度／曲線／死區與舊版平滑手感。';
-  }
-}
 
 export function showCrashOverlay(reason) {
   el.crashReasonText.textContent = reason;
@@ -226,7 +200,7 @@ export function updateTelemetryUI() {
     const screenRoll = getActiveCamera().roll * (180 / Math.PI);
     const fmt = (value) => `${value >= 0 ? '+' : ''}${value.toFixed(1)}°`;
     el.valAlignRoll.textContent = sim.sensorActive && sim.autoCalibrated
-      ? `${fmt(sim.roll)} / ${fmt(sim.roll)} / ${fmt(screenRoll)}`
+      ? `${fmt(sim.targetBank)} / ${fmt(sim.roll)} / ${fmt(screenRoll)}`
       : `-- / ${fmt(sim.roll)} / ${fmt(screenRoll)}`;
     el.valAlignRoll.className = sim.sensorActive && sim.autoCalibrated
       ? 'val'
