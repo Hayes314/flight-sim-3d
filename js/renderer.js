@@ -260,105 +260,267 @@ function shadeColor(hex, percent) {
   return `rgb(${r}, ${g}, ${b})`;
 }
 
-function draw3DAircraft(cam, fov, cx, cy, dpr) {
-  const pCenter = project3DPoint(sim.posX, sim.posY + 1.8 - sim.gearCompression * 0.5, sim.posZ, cam, fov, cx, cy);
-  if (!pCenter) return;
+/* ============================================================
+   True 3D aircraft model
+   ============================================================ */
 
-  const isFront = sim.cameraMode === 'tpv_front';
-  ctx.save();
-  ctx.translate(pCenter.x + sim.buffetOffsetX * dpr, pCenter.y + sim.buffetOffsetY * dpr);
+function qAxis(x, y, z, angle) {
+  const half = angle * 0.5;
+  const s = Math.sin(half);
+  return [Math.cos(half), x * s, y * s, z * s];
+}
 
-  // The chase camera follows the aircraft attitude, so the aircraft is level
-  // relative to the camera frame while the horizon conveys bank/pitch.
-  const visualRoll = 0;
-  ctx.rotate(visualRoll * Math.PI / 180);
+function qMul(a, b) {
+  return [
+    a[0] * b[0] - a[1] * b[1] - a[2] * b[2] - a[3] * b[3],
+    a[0] * b[1] + a[1] * b[0] + a[2] * b[3] - a[3] * b[2],
+    a[0] * b[2] - a[1] * b[3] + a[2] * b[0] + a[3] * b[1],
+    a[0] * b[3] + a[1] * b[2] - a[2] * b[1] + a[3] * b[0]
+  ];
+}
 
-  const s = Math.max(0.6, pCenter.scale * 0.14);
-  ctx.scale(s, s);
+function qRotate(q, v) {
+  const [w, x, y, z] = q;
+  const tx = 2 * (y * v[2] - z * v[1]);
+  const ty = 2 * (z * v[0] - x * v[2]);
+  const tz = 2 * (x * v[1] - y * v[0]);
+  return [
+    v[0] + w * tx + (y * tz - z * ty),
+    v[1] + w * ty + (z * tx - x * tz),
+    v[2] + w * tz + (x * ty - y * tx)
+  ];
+}
 
-  ctx.fillStyle = '#dce6f2';
-  ctx.strokeStyle = '#334155';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(-125, 2);
-  ctx.lineTo(-20, -6);
-  ctx.lineTo(20, -6);
-  ctx.lineTo(125, 2);
-  ctx.lineTo(125, 8);
-  ctx.lineTo(20, 4);
-  ctx.lineTo(-20, 4);
-  ctx.lineTo(-125, 8);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
+function shadeAircraft(hex, factor) {
+  const num = parseInt(hex.replace('#', ''), 16);
+  const r = Math.min(255, Math.round((num >> 16) * factor));
+  const g = Math.min(255, Math.round(((num >> 8) & 0xff) * factor));
+  const b = Math.min(255, Math.round((num & 0xff) * factor));
+  return `rgb(${r}, ${g}, ${b})`;
+}
 
-  if (sim.flapsLevel > 0) {
-    ctx.fillStyle = '#ffaa00';
-    ctx.fillRect(-75, 5, 45, sim.flapsLevel * 4.5);
-    ctx.fillRect(30, 5, 45, sim.flapsLevel * 4.5);
+function aircraftQuaternion() {
+  const hdg = sim.heading * Math.PI / 180;
+  const pitch = sim.pitch * Math.PI / 180;
+  const roll = sim.roll * Math.PI / 180;
+  const yawQ = qAxis(0, 1, 0, hdg);
+  const pitchQ = qAxis(1, 0, 0, -pitch);
+  const rollQ = qAxis(0, 0, 1, -roll);
+  return qMul(qMul(yawQ, pitchQ), rollQ);
+}
+
+function rotateAroundX(point, hingeY, hingeZ, angle) {
+  const y = point[1] - hingeY;
+  const z = point[2] - hingeZ;
+  const c = Math.cos(angle);
+  const s = Math.sin(angle);
+  return [point[0], hingeY + y * c - z * s, hingeZ + y * s + z * c];
+}
+
+function addBoxFaces(faces, cx, cy, cz, sx, sy, sz, color) {
+  const x0 = cx - sx / 2;
+  const x1 = cx + sx / 2;
+  const y0 = cy - sy / 2;
+  const y1 = cy + sy / 2;
+  const z0 = cz - sz / 2;
+  const z1 = cz + sz / 2;
+  faces.push({ points: [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], color });
+  faces.push({ points: [[x0, y0, z1], [x1, y0, z1], [x1, y0, z0], [x0, y0, z0]], color });
+  faces.push({ points: [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], color });
+  faces.push({ points: [[x1, y0, z1], [x0, y0, z1], [x0, y1, z1], [x1, y1, z1]], color });
+  faces.push({ points: [[x0, y0, z1], [x0, y0, z0], [x0, y1, z0], [x0, y1, z1]], color });
+  faces.push({ points: [[x1, y0, z0], [x1, y0, z1], [x1, y1, z1], [x1, y1, z0]], color });
+}
+
+function addWingControlSurface(faces, side, innerX, outerX, hingeZ, chord, y, angle, color) {
+  const xa = innerX * side;
+  const xb = outerX * side;
+  const pointsTop = [
+    [xa, y, hingeZ],
+    [xb, y, hingeZ],
+    [xb, y, hingeZ - chord],
+    [xa, y, hingeZ - chord]
+  ].map((p) => rotateAroundX(p, y, hingeZ, angle));
+  const pointsBottom = pointsTop.map((p) => [p[0], p[1] - 0.06, p[2]]);
+  faces.push({ points: pointsTop, color });
+  faces.push({ points: pointsBottom.slice().reverse(), color });
+  faces.push({ points: [pointsTop[0], pointsBottom[0], pointsBottom[1], pointsTop[1]], color });
+  faces.push({ points: [pointsTop[1], pointsBottom[1], pointsBottom[2], pointsTop[2]], color });
+  faces.push({ points: [pointsTop[2], pointsBottom[2], pointsBottom[3], pointsTop[3]], color });
+}
+
+function buildAircraftFaces() {
+  const faces = [];
+  const bodyColor = '#c9d6e2';
+  const wingColor = '#d7e2ec';
+  const dark = '#3b4c5c';
+  const metal = '#6e7f8e';
+  const accent = '#18a4c7';
+
+  // Tapered fuselage loft.
+  const sections = [
+    { z: -6.8, w: 0.35, h: 0.4 },
+    { z: -3.8, w: 0.9, h: 0.8 },
+    { z: 1.7, w: 1.18, h: 1.02 },
+    { z: 5.2, w: 0.95, h: 0.85 },
+    { z: 7.2, w: 0.12, h: 0.14 }
+  ];
+
+  for (let i = 0; i < sections.length - 1; i += 1) {
+    const a = sections[i];
+    const b = sections[i + 1];
+    const aTL = [-a.w, a.h, a.z];
+    const aTR = [a.w, a.h, a.z];
+    const aBR = [a.w, -a.h, a.z];
+    const aBL = [-a.w, -a.h, a.z];
+    const bTL = [-b.w, b.h, b.z];
+    const bTR = [b.w, b.h, b.z];
+    const bBR = [b.w, -b.h, b.z];
+    const bBL = [-b.w, -b.h, b.z];
+    faces.push({ points: [aTL, bTL, bTR, aTR], color: bodyColor });
+    faces.push({ points: [aBR, bBR, bBL, aBL], color: '#95a8b9' });
+    faces.push({ points: [aBL, bBL, bTL, aTL], color: '#aebdca' });
+    faces.push({ points: [aTR, bTR, bBR, aBR], color: '#b9c9d6' });
+  }
+  faces.push({ points: [[-0.12, 0.14, 7.2], [0.12, 0.14, 7.2], [0.12, -0.14, 7.2], [-0.12, -0.14, 7.2]], color: '#dfe9f2' });
+  faces.push({ points: [[-0.35, 0.4, -6.8], [0.35, 0.4, -6.8], [0.35, -0.4, -6.8], [-0.35, -0.4, -6.8]], color: '#657685' });
+
+  // Wings with animated ailerons and flaps.
+  for (const side of [-1, 1]) {
+    const rootFront = [1.0 * side, 0.14, 1.9];
+    const rootRear = [1.0 * side, 0.14, -2.15];
+    const tipFront = [8.6 * side, 0.14, -0.35];
+    const tipRear = [8.6 * side, 0.14, -1.85];
+    const lower = (p) => [p[0], p[1] - 0.16, p[2]];
+    faces.push({ points: [rootFront, tipFront, tipRear, rootRear], color: wingColor });
+    faces.push({ points: [lower(rootRear), lower(tipRear), lower(tipFront), lower(rootFront)], color: '#a9b9c8' });
+    faces.push({ points: [rootFront, rootRear, lower(rootRear), lower(rootFront)], color: '#b8c8d5' });
+    faces.push({ points: [tipRear, tipFront, lower(tipFront), lower(tipRear)], color: '#93a7b8' });
+    faces.push({ points: [rootFront, lower(rootFront), lower(tipFront), tipFront], color: '#c4d3df' });
+
+    const rollInput = sim.controlRoll;
+    const flapDeg = [0, 15, 30][sim.flapsLevel] || 0;
+    addWingControlSurface(
+      faces, side, 4.5, 8.1, -1.85, 0.62, 0.17,
+      rollInput * 20 * Math.PI / 180 * side, accent
+    );
+    addWingControlSurface(
+      faces, side, 1.0, 4.5, -2.15, 0.52, 0.16,
+      -flapDeg * Math.PI / 180, '#d08a35'
+    );
   }
 
-  ctx.fillStyle = '#b6c4d6';
-  ctx.beginPath();
-  ctx.moveTo(-44, -14);
-  ctx.lineTo(44, -14);
-  ctx.lineTo(38, -9);
-  ctx.lineTo(-38, -9);
-  ctx.closePath();
-  ctx.fill();
-  ctx.stroke();
+  // Horizontal stabilizer + elevators.
+  for (const side of [-1, 1]) {
+    const root = [0.35 * side, 0.12, -5.3];
+    const tip = [3.8 * side, 0.12, -6.0];
+    const rearRoot = [0.35 * side, 0.12, -6.0];
+    const rearTip = [3.8 * side, 0.12, -6.5];
+    const lower = (p) => [p[0], p[1] - 0.1, p[2]];
+    faces.push({ points: [root, tip, rearTip, rearRoot], color: wingColor });
+    faces.push({ points: [lower(rearRoot), lower(rearTip), lower(tip), lower(root)], color: '#aab9c7' });
+    addWingControlSurface(
+      faces, side, 0.6, 3.6, -6.0, 0.55, 0.14,
+      sim.controlPitch * 18 * Math.PI / 180, accent
+    );
+  }
 
-  ctx.fillStyle = '#0ea5e9';
-  ctx.beginPath();
-  ctx.moveTo(-3, -6);
-  ctx.lineTo(0, -46);
-  ctx.lineTo(3, -6);
-  ctx.closePath();
-  ctx.fill();
+  // Vertical fin and rudder.
+  const finX = 0.1;
+  const finA = [0, 0.3, -5.1];
+  const finB = [0, 3.7, -6.2];
+  const finC = [0, 0.3, -6.9];
+  faces.push({ points: [[-finX, finA[1], finA[2]], [-finX, finB[1], finB[2]], [-finX, finC[1], finC[2]]], color: wingColor });
+  faces.push({ points: [[finX, finA[1], finA[2]], [finX, finC[1], finC[2]], [finX, finB[1], finB[2]]], color: '#b8c8d5' });
+  faces.push({ points: [[-finX, finA[1], finA[2]], [finX, finA[1], finA[2]], [finX, finC[1], finC[2]], [-finX, finC[1], finC[2]]], color: '#8fa4b5' });
+  faces.push({ points: [[-finX, finA[1], finA[2]], [-finX, finB[1], finB[2]], [finX, finB[1], finB[2]], [finX, finA[1], finA[2]]], color: '#c7d6e1' });
 
+  // Canopy.
+  addBoxFaces(faces, 0, 1.15, 2.6, 1.25, 0.72, 2.6, '#16445b');
+  addBoxFaces(faces, 0, 1.52, 3.0, 0.55, 0.08, 1.3, '#3aa8c8');
+
+  // Engine nacelles.
+  for (const side of [-1, 1]) {
+    addBoxFaces(faces, 2.55 * side, -0.92, -0.7, 0.9, 0.85, 4.6, metal);
+    addBoxFaces(faces, 2.55 * side, -0.92, -3.15, 0.62, 0.55, 0.35, dark);
+    addBoxFaces(faces, 2.55 * side, -0.92, -3.38, 0.4, 0.35, 0.12, '#ff9b45');
+  }
+
+  // Landing gear.
   if (sim.gearDown) {
-    const strut = 20 - sim.gearCompression * 7;
-    ctx.strokeStyle = '#94a3b8';
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.moveTo(-28, 5); ctx.lineTo(-28, 5 + strut);
-    ctx.moveTo(28, 5);  ctx.lineTo(28, 5 + strut);
-    ctx.moveTo(0, 8);   ctx.lineTo(0, 8 + strut * 0.9);
-    ctx.stroke();
-
-    ctx.fillStyle = '#0f172a';
-    ctx.fillRect(-33, 3 + strut, 10, 11);
-    ctx.fillRect(23, 3 + strut, 10, 11);
-    ctx.fillRect(-4, 6 + strut * 0.9, 8, 9);
+    const wheelY = -1.66 + sim.gearCompression * 0.05;
+    for (const side of [-1, 1]) {
+      addBoxFaces(faces, 2.15 * side, -1.18, 0.9, 0.13, 0.82, 0.13, '#8fa0ad');
+      addBoxFaces(faces, 2.15 * side, wheelY, 0.9, 0.55, 0.5, 0.55, '#111820');
+    }
+    addBoxFaces(faces, 0, -1.18, 4.6, 0.12, 0.82, 0.12, '#8fa0ad');
+    addBoxFaces(faces, 0, wheelY, 4.6, 0.42, 0.4, 0.42, '#111820');
   }
 
-  ctx.fillStyle = '#f1f5f9';
-  ctx.strokeStyle = '#1e293b';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.arc(0, 0, 17, 0, Math.PI * 2);
-  ctx.fill();
-  ctx.stroke();
+  // Nav lights.
+  faces.push({ points: [[-8.55, 0.18, -1.6], [-8.25, 0.18, -1.6], [-8.25, 0.32, -1.6], [-8.55, 0.32, -1.6]], color: '#ff3b5c' });
+  faces.push({ points: [[8.25, 0.18, -1.6], [8.55, 0.18, -1.6], [8.55, 0.32, -1.6], [8.25, 0.32, -1.6]], color: '#00ff88' });
 
-  if (isFront) {
-    ctx.fillStyle = '#0f2942';
-    ctx.beginPath();
-    ctx.ellipse(0, -6, 12, 6, 0, Math.PI, 0);
-    ctx.fill();
-    ctx.fillStyle = '#ff3b5c';
-    ctx.beginPath();
-    ctx.arc(0, 2, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-  } else {
-    const flameR = 2.5 + sim.throttle * 6;
-    ctx.fillStyle = sim.throttle > 0.85 ? '#00e5ff' : '#ffaa00';
-    ctx.beginPath();
-    ctx.arc(-20, 3, flameR, 0, Math.PI * 2);
-    ctx.arc(20, 3, flameR, 0, Math.PI * 2);
-    ctx.fill();
+  return faces;
+}
+
+function draw3DAircraft(cam, fov, cx, cy, dpr) {
+  const center = [
+    sim.posX,
+    sim.posY + 1.9 - sim.gearCompression * 0.35,
+    sim.posZ
+  ];
+  const q = aircraftQuaternion();
+  const light = [0.35, 0.75, 0.45];
+  const faces = buildAircraftFaces();
+  const drawFaces = [];
+
+  for (const face of faces) {
+    const world = face.points.map((p) => {
+      const r = qRotate(q, p);
+      return [r[0] + center[0], r[1] + center[1], r[2] + center[2]];
+    });
+    const projected = world.map((p) => project3DPoint(p[0], p[1], p[2], cam, fov, cx, cy));
+    if (projected.some((p) => !p)) continue;
+    const depth = projected.reduce((sum, p) => sum + p.z, 0) / projected.length;
+    const e1 = [world[1][0] - world[0][0], world[1][1] - world[0][1], world[1][2] - world[0][2]];
+    const e2 = [world[2][0] - world[0][0], world[2][1] - world[0][1], world[2][2] - world[0][2]];
+    const nx = e1[1] * e2[2] - e1[2] * e2[1];
+    const ny = e1[2] * e2[0] - e1[0] * e2[2];
+    const nz = e1[0] * e2[1] - e1[1] * e2[0];
+    const nLen = Math.hypot(nx, ny, nz) || 1;
+    const lit = Math.max(0.08, (nx * light[0] + ny * light[1] + nz * light[2]) / nLen);
+    drawFaces.push({
+      projected,
+      depth,
+      fill: shadeAircraft(face.color, 0.5 + Math.abs(lit) * 0.65)
+    });
   }
 
+  drawFaces.sort((a, b) => b.depth - a.depth);
+  ctx.save();
+  ctx.lineJoin = 'round';
+  for (const face of drawFaces) {
+    drawProjectedQuad(face.projected, face.fill, 'rgba(18, 30, 42, 0.52)', Math.max(0.5, dpr * 0.45));
+  }
   ctx.restore();
+
+  // Exhaust glow in screen space.
+  if (sim.throttle > 0.15) {
+    for (const side of [-1, 1]) {
+      const nozzle = qRotate(q, [2.55 * side, -0.92, -3.5]);
+      const p = project3DPoint(center[0] + nozzle[0], center[1] + nozzle[1], center[2] + nozzle[2], cam, fov, cx, cy);
+      if (!p) continue;
+      const radius = Math.max(1.5, p.scale * 0.25 * (0.6 + sim.throttle));
+      const glow = ctx.createRadialGradient(p.x, p.y, 0, p.x, p.y, radius * 3);
+      glow.addColorStop(0, sim.throttle > 0.8 ? 'rgba(170, 248, 255, 0.95)' : 'rgba(255, 178, 92, 0.85)');
+      glow.addColorStop(1, 'rgba(255, 178, 92, 0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath();
+      ctx.arc(p.x, p.y, radius * 3, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 }
 
 /**
@@ -374,23 +536,25 @@ export function getActiveCamera() {
 
   if (sim.cameraMode === 'tpv_rear') {
     return {
-      x: sim.posX - Math.sin(hdgRad) * 26,
-      y: sim.posY + 6.8,
-      z: sim.posZ - Math.cos(hdgRad) * 26,
+      x: sim.posX - Math.sin(hdgRad) * 20,
+      y: sim.posY + 5.4,
+      z: sim.posZ - Math.cos(hdgRad) * 20,
       yaw: hdgRad,
-      pitch: pitchRad,
-      roll: rollRad
+      // External chase view is roll-stabilised so the 3D aircraft's bank is
+      // visible instead of rotating the whole world with it.
+      pitch: pitchRad * 0.25 - 0.2,
+      roll: 0
     };
   }
 
   if (sim.cameraMode === 'tpv_front') {
     return {
-      x: sim.posX + Math.sin(hdgRad) * 24,
-      y: sim.posY + 5.8,
-      z: sim.posZ + Math.cos(hdgRad) * 24,
+      x: sim.posX + Math.sin(hdgRad) * 19,
+      y: sim.posY + 4.8,
+      z: sim.posZ + Math.cos(hdgRad) * 19,
       yaw: hdgRad + Math.PI,
-      pitch: pitchRad,
-      roll: rollRad
+      pitch: pitchRad * 0.2 - 0.18,
+      roll: 0
     };
   }
 

@@ -45,7 +45,7 @@ function updateGround(dt, velocity) {
   const qS = 0.5 * RHO * velocity * velocity * WING_AREA;
   const drag = qS * (CD0 + flapDragFactor(sim.flapsLevel) + (sim.gearDown ? 0 : 0.004));
   const thrust = engineThrust();
-  const rolling = velocity > 0.1 ? WEIGHT * 0.02 : 0;
+  const rolling = velocity > 0.1 ? WEIGHT * 0.06 : 0;
   const brakeForce = sim.braking ? WEIGHT * 0.38 : 0;
   let nextV = velocity + ((thrust - drag - rolling - brakeForce) / MASS) * dt;
   nextV = clamp(nextV, 0, MAX_SPEED_MPS);

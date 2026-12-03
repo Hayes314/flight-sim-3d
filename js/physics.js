@@ -276,9 +276,13 @@ export function updatePhysics(now) {
       sim.onGround = true;
       sim.gearCompression = 0.75;
       sim.tireSmokeTimer = 0.8;
-      sim.airspeed = Math.min(sim.airspeed, 80);
+      // Arresting wire: the aircraft is brought to a complete stop on deck.
+      sim.airspeed = 0;
+      sim.throttle = 0;
+      sim.braking = false;
       sim.carrier.landed = true;
-      addLog(`🛩️ 成功著艦！下降率 ${Math.round(sinkRateFpm)} fpm，阻攔索捕捉`, 'good');
+      updateThrottleUI();
+      addLog(`🛩️ 成功著艦！下降率 ${Math.round(sinkRateFpm)} fpm，阻攔索捕捉，速度歸零`, 'good');
       showEventBanner('成功著艦 · 阻攔索已捕捉', 'good', 6500);
       addLog('🚢 減速並滑行至甲板停機區', 'good');
     } else if (sim.posY <= 0.3) {

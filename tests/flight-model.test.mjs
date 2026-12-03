@@ -69,6 +69,13 @@ assert.equal(sim.roll, 0);
 assert.equal(sim.heading, headingBefore);
 assert.equal(sim.airspeed, 0);
 
+
+// 2) Ground friction: idle at 80 kt must decelerate noticeably.
+resetState({ onGround: true, airspeed: 80, throttle: 0, braking: false, gearDown: true, flapsLevel: 1 });
+const frictionStart = sim.airspeed;
+step(3);
+assert.ok(sim.airspeed < frictionStart - 3, `ground friction should slow the aircraft, got ${sim.airspeed.toFixed(1)} kt`);
+
 // 2) Sensor tilt is a command, not an immediate attitude. The aircraft starts
 // rolling only after aerodynamic control authority is applied.
 resetState({ onGround: false, posY: 1000, airspeed: 120, throttle: 0.6, rawRoll: 45, gearDown: false, flapsLevel: 0 });
