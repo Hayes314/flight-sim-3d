@@ -88,27 +88,55 @@ function bindThrottle() {
   });
 }
 
+let hudPointerId = null;
+let gunPointerId = null;
+let gunActive = false;
+let gunStartX = 0;
+let gunStartY = 0;
+
+const clampStick = (v) => Math.max(-120, Math.min(120, v));
+
+function resetStick() {
+  sim.isDraggingStick = false;
+  sim.stickOffsetX = 0;
+  sim.stickOffsetY = 0;
+}
+
 function bindStickDrag() {
   el.hudWrap.addEventListener('pointerdown', (e) => {
     if (sim.crashed) return;
+    if (hudPointerId !== null) return;
+    hudPointerId = e.pointerId;
+    // 機砲手指正在控制時，交給 HUD 這隻手指
+    gunActive = false;
     sim.isDraggingStick = true;
-    el.hudWrap.setPointerCapture(e.pointerId);
+    try {
+      el.hudWrap.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
     sim.stickCenterX = e.clientX;
     sim.stickCenterY = e.clientY;
     sim.stickOffsetX = 0;
     sim.stickOffsetY = 0;
   });
   el.hudWrap.addEventListener('pointermove', (e) => {
-    if (!sim.isDraggingStick) return;
-    sim.stickOffsetX = Math.max(-120, Math.min(120, e.clientX - sim.stickCenterX));
-    sim.stickOffsetY = Math.max(-120, Math.min(120, e.clientY - sim.stickCenterY));
+    if (e.pointerId !== hudPointerId) return;
+    sim.stickOffsetX = clampStick(e.clientX - sim.stickCenterX);
+    sim.stickOffsetY = clampStick(e.clientY - sim.stickCenterY);
   });
-  el.hudWrap.addEventListener('pointerup', (e) => {
-    sim.isDraggingStick = false;
-    sim.stickOffsetX = 0;
-    sim.stickOffsetY = 0;
-    el.hudWrap.releasePointerCapture(e.pointerId);
-  });
+  const endHud = (e) => {
+    if (e.pointerId !== hudPointerId) return;
+    hudPointerId = null;
+    resetStick();
+    try {
+      el.hudWrap.releasePointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
+  };
+  el.hudWrap.addEventListener('pointerup', endHud);
+  el.hudWrap.addEventListener('pointercancel', endHud);
 }
 
 function bindKeyboard() {
@@ -144,11 +172,43 @@ function bindButtons() {
   el.btnFireGun.addEventListener('pointerdown', (e) => {
     e.preventDefault();
     sim.combat.gunHeld = true;
+    gunPointerId = e.pointerId;
+    gunStartX = e.clientX;
+    gunStartY = e.clientY;
+    gunActive = false;
+    try {
+      el.btnFireGun.setPointerCapture(e.pointerId);
+    } catch {
+      /* ignore */
+    }
   });
-  const stopGun = () => { sim.combat.gunHeld = false; };
+  // 按住機砲時，同一隻手指拖動也可以控制俯仰／滾轉
+  el.btnFireGun.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== gunPointerId) return;
+    if (hudPointerId !== null) return;
+    const dx = e.clientX - gunStartX;
+    const dy = e.clientY - gunStartY;
+    if (!gunActive && Math.hypot(dx, dy) < 10) return;
+    gunActive = true;
+    sim.isDraggingStick = true;
+    sim.stickOffsetX = clampStick(dx);
+    sim.stickOffsetY = clampStick(dy);
+  });
+  const stopGun = (e) => {
+    if (e && e.pointerId !== gunPointerId) return;
+    const id = gunPointerId;
+    sim.combat.gunHeld = false;
+    if (gunActive && hudPointerId === null) resetStick();
+    gunActive = false;
+    gunPointerId = null;
+    try {
+      if (id !== null) el.btnFireGun.releasePointerCapture(id);
+    } catch {
+      /* ignore */
+    }
+  };
   el.btnFireGun.addEventListener('pointerup', stopGun);
   el.btnFireGun.addEventListener('pointercancel', stopGun);
-  el.btnFireGun.addEventListener('pointerleave', stopGun);
 
   el.btnGear.addEventListener('click', () => {
     if (sim.onGround) {

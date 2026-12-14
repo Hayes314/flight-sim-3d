@@ -742,3 +742,16 @@ select:disabled {
 
 /* HTML hidden must always win over layout display rules. */
 [hidden] { display: none !important; }
+
+/* 觸控：避免瀏覽器手勢搶走多指操作 */
+.combat-row button,
+#btnFireGun,
+#btnBrake,
+#btnFireMissile {
+  touch-action: none;
+  -webkit-touch-callout: none;
+  user-select: none;
+}
+body {
+  overscroll-behavior: none;
+}
